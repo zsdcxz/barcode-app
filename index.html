@@ -296,7 +296,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v5.9</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.0</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -325,7 +325,10 @@ textarea::placeholder{color:#444}
 
     <div class="sep">일괄 생성 (줄바꿈 구분)</div>
     <textarea id="batchIn" placeholder="BJ22XF3&#10;ABC1234&#10;XYZ5678"></textarea>
-    <button class="btn btn-full" onclick="mkBatch()">일괄 생성 (각각 1개씩)</button>
+    <div class="merge-row" style="margin-bottom:8px">
+      <button class="btn-s" style="flex:1" onclick="mergeFromBatch('CODE128')">합쳐서 바코드</button>
+      <button class="btn-s" style="flex:1" onclick="mergeFromBatch('QR')">합쳐서 QR코드</button>
+    </div>
 
     <div class="merge-row">
       <span class="ms-label">구분자</span>
@@ -339,8 +342,7 @@ textarea::placeholder{color:#444}
         <option value=" ">공백</option>
         <option value="">붙여쓰기</option>
       </select>
-      <button class="btn-s" onclick="mergeFromBatch('CODE128')">합쳐서 바코드</button>
-      <button class="btn-s" onclick="mergeFromBatch('QR')">합쳐서 QR코드</button>
+      <button class="btn-s" onclick="mkBatch()">일괄 생성</button>
     </div>
   </div>
 
@@ -1868,8 +1870,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v5.9';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v49';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v6.0';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v50';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
