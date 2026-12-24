@@ -15,6 +15,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@undecaf/zbar-wasm@0.11.0/dist/inlined/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="zxing-reader.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* 앱 전역 핀치줌·더블탭줌 차단(스크롤은 허용) */
@@ -296,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.1</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.2</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -430,10 +431,10 @@ textarea::placeholder{color:#444}
     <div class="ocr-toggle">
       <div class="ot-text">
         <div class="ot-title">글자 OCR 사용</div>
-        <div class="ot-sub">바코드가 없을 때 글자(서비스태그)도 읽습니다 · 느림</div>
+        <div class="ot-sub">바코드가 없을 때 글자(서비스태그)도 읽습니다</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked">
+        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked; if(this.checked) getOcrWorker().catch(()=>{})">
         <span class="slider"></span>
       </label>
     </div>
@@ -1035,7 +1036,7 @@ async function startScanner(){
 
 // 인식 순간 자동 촬영(현재 프레임 캡처) + 스캔 정지 + 결과 표시 + 자동 저장
 async function onScanDetected(text,result){
-  text=extractDellTag(text)||text;   // Dell QR URL → 서비스태그
+  text=extractTag(text)||text;   // Dell QR URL → 서비스태그
   const snap=captureSnapshot();
   const type=result.result.format?.formatName||'QR/Barcode';
   document.getElementById('scanVal').textContent=text;
@@ -1062,7 +1063,7 @@ function toggleMultiMode(on){
 
 // 연속 모드에서 코드 인식: 목록에 누적(중복 제외) 후 계속 스캔
 function onMultiDetected(text){
-  const v=extractDellTag(text)||(text||'').trim();   // Dell QR URL → 서비스태그
+  const v=extractTag(text)||(text||'').trim();   // Dell QR URL → 서비스태그
   if(!v) return;
   if(multiList.includes(v)){ toast('이미 추가됨: '+v); }
   else{
@@ -1361,7 +1362,7 @@ async function runBatchOCR(){
       let bcDetected=false;
       item.failed=false;
       try{
-        const symbols=await scanBarcode(item.file);
+        const symbols=await scanBarcode(item.file,ocrUseText);
         if(symbols.length){
           item.words=symbols.map(s=>({
             text:normalizeCodeValue(s.value),
@@ -1374,44 +1375,10 @@ async function runBatchOCR(){
         }
       }catch(zbErr){}
 
-      // 1.5차: 바코드 미감지 시 '자동 문서보정(원근 교정)' 후 재시도(갤럭시 갤러리 스캔 방식)
-      if(!bcDetected){
-        try{
-          item.status='문서 자동보정 중...';renderQueue();
-          const doc=await autoDocScan(item.file);
-          if(doc&&doc.canvas){
-            const symbols=await scanBarcodeImg(doc.canvas);
-            if(symbols.length){
-              item.words=symbols.map(s=>({
-                text:normalizeCodeValue(s.value),
-                conf:100,isBc:true,bcType:s.type
-              })).filter(w=>w.text.length>=2);
-              if(item.words.length){
-                item.status='보정 후 인식 완료 ('+item.words.length+'개)';
-                bcDetected=true;
-              }
-            }
-          }
-        }catch(docErr){}
-      }
-
-      // 글자 OCR이 꺼져 있으면: 바코드 못 읽은 사진은 '인식 실패'로 분류(→ 수동 보정 가능)
-      if(!bcDetected && !ocrUseText){
-        item.words=[];
-        item.failed=true;
-        item.status='바코드/QR 미인식';
-      }
-
       // 2차: (글자 OCR ON일 때만) 바코드 미감지 시 OCR (0°/180° 시도)
       if(!bcDetected && ocrUseText){
-        const worker=await Tesseract.createWorker('eng',1,{
-          logger:m=>{
-            if(m.status==='recognizing text'){
-              const pct=Math.round(m.progress*100);
-              bar.style.width=((i+pct/100)/ocrFiles.length*100)+'%';
-            }
-          }
-        });
+        ocrOnProgress=p=>{ bar.style.width=((i+p)/ocrFiles.length*100)+'%'; };
+        const worker=await getOcrWorker();
 
         // 2단계 필터: ①신뢰도 50%↑ 일반 통과  ②영문+숫자 혼합 5~14자(서비스태그/
         // 시리얼 패턴)는 30%↑도 통과. tagLike 플래그도 함께 반환.
@@ -1427,9 +1394,15 @@ async function runBatchOCR(){
           return out;
         };
 
+        // 0패스: 글자 줄만 찾아 읽기(배경 무늬에 안 속고 1초 안팎). 태그가 나오면 여기서 끝
+        item.status='글자 읽는 중...';renderQueue();
+        let words=await readTagLines(await fileToImage(item.file),worker);
+
+        // 줄 찾기로 안 되면 기존 전체 인식(음각 글씨 등)
+        if(!words.length){
         // 1패스: 원본 그대로 인식(깨끗 — 대비강화는 배경 노이즈를 가짜 단어로 증폭시킴)
         const {data}=await worker.recognize(item.file);
-        let words=parseWords(data);
+        words=parseWords(data);
 
         // 2패스: 서비스태그형 토큰이 안 잡혔을 때만, 대비강화 이미지에서 '태그형'만 구제
         // (음각 8MW5XF3처럼 원본 신뢰도 0%인 글씨 대응)
@@ -1454,8 +1427,7 @@ async function runBatchOCR(){
           const {data:data2}=await worker.recognize(rotated);
           words=parseWords(data2);
         }
-
-        await worker.terminate();
+        }
 
         // Dell 보정: Express Service Code(순수 숫자)는 Service Tag를 10진수로 표현한 값.
         // 36진수로 역변환하면 정확한 Service Tag가 나옴 → OCR의 8↔B,5↔S 혼동을 우회.
@@ -1474,6 +1446,37 @@ async function runBatchOCR(){
           item.failed=true;
           item.status='인식 실패';
         }
+      }
+
+      // 마지막: 그래도 못 읽었으면 '자동 문서보정(원근 교정)' 후 재시도(갤럭시 갤러리 스캔 방식)
+      if(!bcDetected && (!ocrUseText || item.failed)){
+        try{
+          item.status='정밀 인식 중...';renderQueue();
+          // 글자 OCR 때문에 미뤄둔 바코드 정밀 순회부터
+          let symbols=ocrUseText?await scanBarcodeImg(await fileToImage(item.file),{zxing:false}):[];
+          if(!symbols.length){
+            item.status='문서 자동보정 중...';renderQueue();
+            const doc=await autoDocScan(item.file);
+            if(doc&&doc.canvas) symbols=await scanBarcodeImg(doc.canvas);
+          }
+          if(symbols.length){
+            item.words=symbols.map(s=>({
+              text:normalizeCodeValue(s.value),
+              conf:100,isBc:true,bcType:s.type
+            })).filter(w=>w.text.length>=2);
+            if(item.words.length){
+              item.status='보정 후 인식 완료 ('+item.words.length+'개)';
+              bcDetected=true; item.failed=false;
+            }
+          }
+        }catch(docErr){}
+      }
+
+      // 글자 OCR이 꺼져 있으면: 바코드 못 읽은 사진은 '인식 실패'로 분류(→ 수동 보정 가능)
+      if(!bcDetected && (!ocrUseText || item.failed)){
+        item.words=[];
+        item.failed=true;
+        item.status=ocrUseText?'인식 실패':'바코드/QR 미인식';
       }
     }catch(e){
       item.failed=true;
@@ -1870,8 +1873,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v6.1';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v51';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v6.2';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v52';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -1950,6 +1953,148 @@ function expressToServiceTag(numStr){
   }catch(e){ return null; }
 }
 
+// ===== 글자 줄 찾기: 거친 표면 무늬는 버리고 '크기가 고른 글자가 나란한 줄'만 고름 =====
+// 주변 평균과의 밝기 차이로 글자 덩어리를 뽑고(밝은 글자/어두운 글자 각각),
+// 높이가 비슷하고 옆으로 이어지는 덩어리끼리 묶는다. 반환: 읽기 좋게 잘라 키운 줄 캔버스들
+function findTextLines(img,angle,tw){
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  const data=imageToData(img,angle,Math.min(1.5,tw/Math.max(iw,ih)));
+  const W=data.width, H=data.height, d=data.data, N=W*H;
+  const g0=new Float32Array(N), g=new Float32Array(N), hist=new Uint32Array(256);
+  for(let i=0,j=0;j<N;i+=4,j++){ g0[j]=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114; hist[g0[j]|0]++; }
+  let top=255; for(let n=0;top>40&&(n+=hist[top])<N*0.01;) top--;   // 어두운 사진은 밝게(상위 1% 기준)
+  const gain=255/top;
+  for(let j=0;j<N;j++) g0[j]=Math.min(255,g0[j]*gain);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){            // 3x3 평활
+    const p=y*W+x;
+    g[p]=(g0[p-W-1]+g0[p-W]+g0[p-W+1]+g0[p-1]+g0[p]+g0[p+1]+g0[p+W-1]+g0[p+W]+g0[p+W+1])/9;
+  }
+  const I=new Float64Array((W+1)*(H+1));                      // 적분 이미지
+  for(let y=0;y<H;y++){ let s=0; for(let x=0;x<W;x++){ s+=g[y*W+x]; I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s; } }
+  const R=20, diff=new Float32Array(N);
+  for(let y=0;y<H;y++){ const y0=Math.max(0,y-R),y1=Math.min(H,y+R+1);
+    for(let x=0;x<W;x++){ const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1);
+      diff[y*W+x]=g[y*W+x]-(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((y1-y0)*(x1-x0)); } }
+  const lines=[], stack=new Int32Array(N);
+  for(const pol of [1,-1]) for(const T of [30,14]){
+    const seen=new Uint8Array(N), comps=[];
+    for(let s=0;s<N;s++){
+      if(seen[s]||diff[s]*pol<=T) continue;
+      let n=0,a=0,x0=W,x1=0,y0=H,y1=0,sum=0; stack[n++]=s; seen[s]=1;
+      while(n){ const p=stack[--n], x=p%W, y=(p/W)|0; a++; sum+=diff[p]*pol;
+        if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+        for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const X=x+dx,Y=y+dy;
+          if(X<0||Y<0||X>=W||Y>=H) continue; const q=Y*W+X;
+          if(!seen[q]&&diff[q]*pol>T){ seen[q]=1; stack[n++]=q; } } }
+      const w=x1-x0+1,h=y1-y0+1;
+      if(h<11||h>110||w>h*1.6||w<h*0.08||a<h*1.5) continue;
+      comps.push({x0,x1,y0,y1,w,h,cy:(y0+y1)/2,c:sum/a,a});
+    }
+    comps.sort((a,b)=>a.x0-b.x0);
+    const used=new Set();
+    for(let i=0;i<comps.length;i++){
+      if(used.has(i)) continue;
+      const L=[comps[i]], ids=[i];
+      for(let j=i+1;j<comps.length;j++){
+        const l=L[L.length-1], c=comps[j]; if(used.has(j)) continue;
+        const gap=c.x0-l.x1; if(gap>l.h*3) break;               // 정렬돼 있어 더 볼 필요 없음
+        if(gap<-2||gap>l.h*1.5) continue;
+        if(Math.abs(c.h-l.h)>Math.max(3,l.h*0.25)||Math.abs(c.cy-l.cy)>l.h*0.25) continue;
+        L.push(c); ids.push(j);
+      }
+      if(L.length<5||L.length>26) continue;                     // 26개 초과 = 통풍구 같은 반복 무늬
+      ids.forEach(k=>used.add(k));
+      const mh=L.reduce((s,c)=>s+c.h,0)/L.length;
+      const sd=Math.sqrt(L.reduce((s,c)=>s+(c.h-mh)**2,0)/L.length)/mh;   // 높이가 고를수록 글자다움
+      const ct=L.reduce((s,c)=>s+c.c,0)/L.length;
+      lines.push({x0:L[0].x0,x1:L[L.length-1].x1,y0:Math.min(...L.map(c=>c.y0)),y1:Math.max(...L.map(c=>c.y1)),mh,pol,
+        ax:(L[0].x0+L[0].x1)/2,ay:L[0].cy,bx:(L[L.length-1].x0+L[L.length-1].x1)/2,by:L[L.length-1].cy,
+        score:ct*Math.min(L.length,12)*Math.sqrt(mh)*Math.max(0.05,1-4*sd)});
+    }
+  }
+  lines.sort((a,b)=>b.score-a.score);
+  const keep=[];
+  for(const l of lines){                                      // 같은 줄 중복 제거
+    if(keep.some(k=>k.pol===l.pol&&Math.min(k.x1,l.x1)-Math.max(k.x0,l.x0)>0.6*(l.x1-l.x0)&&Math.min(k.y1,l.y1)-Math.max(k.y0,l.y0)>0.6*(l.y1-l.y0))) continue;
+    keep.push(l); if(keep.length>=14) break;
+  }
+  if(!keep.length) return [];
+  const G=document.createElement('canvas'); G.width=W; G.height=H;
+  const gc=G.getContext('2d'), o=gc.createImageData(W,H);
+  for(let j=0,q=0;j<N;j++,q+=4){ o.data[q]=o.data[q+1]=o.data[q+2]=g[j]; o.data[q+3]=255; }
+  gc.putImageData(o,0,0);
+  return keep.map(l=>{                                        // 줄 기울기를 펴면서 글자 높이 42px로 잘라냄
+    const k=42/l.mh, pad=l.mh*0.45, z=document.createElement('canvas');
+    z.width=Math.round((Math.hypot(l.bx-l.ax,l.by-l.ay)+l.mh+2*pad)*k); z.height=Math.round((l.mh*1.15+2*pad)*k);
+    const zc=z.getContext('2d'); zc.imageSmoothingQuality='high';
+    zc.fillStyle=l.pol>0?'#000':'#fff'; zc.fillRect(0,0,z.width,z.height);
+    zc.translate(z.width/2,z.height/2); zc.scale(k,k); zc.rotate(-Math.atan2(l.by-l.ay,l.bx-l.ax));
+    zc.translate(-(l.ax+l.bx)/2,-(l.ay+l.by)/2); zc.drawImage(G,0,0);
+    const zd=zc.getImageData(0,0,z.width,z.height), p=zd.data;
+    let mn=255,mx=0;
+    for(let q=0;q<p.length;q+=4){ if(p[q]<mn)mn=p[q]; if(p[q]>mx)mx=p[q]; }
+    for(let q=0;q<p.length;q+=4){
+      let v=(p[q]-mn)/Math.max(1,mx-mn)*255; if(l.pol>0) v=255-v;   // 항상 흰 바탕에 검은 글자
+      p[q]=p[q+1]=p[q+2]=v; p[q+3]=255; }
+    zc.putImageData(zd,0,0);
+    return z;
+  });
+}
+
+// 줄에서 읽은 글자 → 태그 후보. lines: [{text,conf}]
+// Dell은 Service Tag와 Express Code가 같은 값의 두 표기라, 둘이 맞으면 확정(verified).
+function pickTags(lines){
+  const tags=[], codes=[];
+  for(const l of lines){
+    const labeled=/(^|[^A-Z])(S\/?N|ST|SERIAL|SERVICE\s*TAG)\s*(NO\.?|NUMBER)?\s*[:#.]/i.test(l.text);
+    for(const tok of l.text.split(/[\s:#]+/)){
+      const t=tok.replace(/[^A-Za-z0-9\-]/g,'').toUpperCase();
+      if(/^\d{9,11}$/.test(t)){ const e=expressToServiceTag(t); if(e&&e.length===7) codes.push({text:e,conf:l.conf}); }
+      else if(t.length>=5&&t.length<=15&&/[A-Z]/.test(t)&&/[0-9]/.test(t)) tags.push({text:t,conf:l.conf,labeled});
+    }
+  }
+  for(const e of codes) for(const t of tags){
+    if(t.text.length!==7) continue;
+    let diff=0; for(let i=0;i<7;i++) if(t.text[i]!==e.text[i]) diff++;
+    if(diff<=2) return {verified:true,words:[{text:e.text,conf:99,tagLike:true}]};   // 한두 글자 오독은 코드 쪽이 정답
+  }
+  const lab=tags.filter(t=>t.labeled&&t.conf>=50);
+  let w=lab.length?lab:tags.filter(t=>t.conf>=60);
+  w=w.concat(codes.filter(c=>c.conf>=80));
+  return {verified:false,strong:lab.length>0||w.some(t=>t.conf>=75),
+    words:w.sort((a,b)=>b.conf-a.conf).map(t=>({text:t.text,conf:Math.round(t.conf),tagLike:true}))};
+}
+
+// 글자 줄만 골라 읽기. 바로 → 거꾸로 → 세로 순서로 시도하고, 확실한 태그가 나오면 즉시 끝냄
+async function readTagLines(img,worker){
+  let best=[];
+  await worker.setParameters({tessedit_pageseg_mode:'7'});     // 한 줄 모드
+  try{
+    for(const angle of [0,180,90,270]){
+      const got=[];
+      for(const c of findTextLines(img,angle,1600)){
+        const {data}=await worker.recognize(c);
+        got.push({text:data.text||'',conf:data.confidence||0});
+        const r=pickTags(got); if(r.verified) return r.words;
+      }
+      const r=pickTags(got);
+      if(r.strong) return r.words;
+      if(r.words.length&&(!best.length||r.words[0].conf>best[0].conf)) best=r.words;
+    }
+  }finally{ await worker.setParameters({tessedit_pageseg_mode:'3'}); }
+  return best;
+}
+
+// OCR 엔진은 한 번만 띄워 계속 사용(사진마다 새로 띄우면 매번 1초 이상 낭비)
+let _ocrWorker=null, ocrOnProgress=null;
+function getOcrWorker(){
+  if(!_ocrWorker){
+    _ocrWorker=Tesseract.createWorker('eng',1,{logger:m=>{ if(m.status==='recognizing text'&&ocrOnProgress) ocrOnProgress(m.progress); }});
+    _ocrWorker.catch(()=>{ _ocrWorker=null; });                // 실패하면 다음에 다시 시도
+  }
+  return _ocrWorker;
+}
+
 // ===== 줄 단위 OCR 보강: 가로 밴드 분할 + SINGLE_LINE =====
 // 음각/저대비 태그를 한 줄씩 읽어 숫자 인식을 개선. 태그형(영문+숫자 5~14자) 후보만 수집.
 async function bandRescue(file,worker){
@@ -1992,26 +2137,63 @@ function extractDellTag(v){
   }catch(e){ return null; }
 }
 
+// HP 노트북 DataMatrix는 "시리얼,제품번호"(예: 5CG0393PW3,4WG26AV) → 시리얼만
+function extractHpSerial(v){
+  const m=/^([A-Z0-9]{10}),[A-Z0-9]{5,}(#[A-Z0-9]+)?(,.*)?$/i.exec(String(v||'').trim());
+  return m?m[1].toUpperCase():null;
+}
+function extractTag(v){ return extractDellTag(v)||extractHpSerial(v); }
+
 // 인식값 → 칩/바코드용 값(영숫자·하이픈만, 대문자). Dell QR URL은 서비스태그로 변환.
 function normalizeCodeValue(v){
-  return extractDellTag(v) || String(v||'').replace(/[^A-Za-z0-9\-]/g,'').toUpperCase();
+  return extractTag(v) || String(v||'').replace(/[^A-Za-z0-9\-]/g,'').toUpperCase();
 }
 
-async function scanBarcode(file){
+// ===== DataMatrix/QR/Code128/Code39 판독(zxing-cpp wasm, 앱에 포함) =====
+// 회전·흐림·어두움·레이저 각인에 강하고 사진 한 장을 통째로 한 번에 처리.
+// 실패하거나 못 불러오면 null → 기존 방식으로 대체
+let _zxReady=null;
+function loadZxing(){
+  if(!window.ZXingWASM) return Promise.resolve(false);
+  if(!_zxReady) _zxReady=Promise.resolve(ZXingWASM.prepareZXingModule({
+      overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('zxing_reader.wasm',document.baseURI).href:pre+p},
+      fireImmediately:true})).then(()=>true).catch(()=>{ _zxReady=null; return false; });
+  return _zxReady;
+}
+async function scanMatrix(img,maxSide){
+  if(!await loadZxing()) return null;
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  try{
+    const r=await ZXingWASM.readBarcodes(imageToData(img,0,Math.min(1,maxSide/Math.max(iw,ih))),
+      {formats:['DataMatrix','QRCode','Code128','Code39'],tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:true,maxNumberOfSymbols:20});
+    return r.filter(s=>s.isValid!==false&&s.text).map(s=>({value:s.text,type:({DataMatrix:'DATA_MATRIX',QRCode:'QR_CODE',Code128:'CODE-128',Code39:'CODE-39'})[s.format]||s.format}));
+  }catch(e){ return null; }
+}
+
+// fastOnly: 오래 걸리는 예비 단계(3번 이후) 생략 — 글자 OCR을 먼저 해볼 때 사용
+async function scanBarcode(file,fastOnly){
   const img=await fileToImage(file);
+  // 0) 새 판독기 먼저(0.1~0.4초). 같은 사진의 다른 바코드도 놓치지 않게 한 번 더 훑어 합침
+  let m=await scanMatrix(img,2000);
+  if(m&&!m.length&&Math.max(img.width,img.height)>2400) m=await scanMatrix(img,4000);   // 아주 작은 코드
+  if(m&&m.length){
+    const seen=new Set(m.map(s=>normalizeCodeValue(s.value)));
+    for(const s of await scanDeskew(img,true)) if(!seen.has(normalizeCodeValue(s.value))) m.push(s);
+    return m;
+  }
   // 1) 기울기 보정 후 zbar: 막대 방향으로 기울기를 재서 수평으로 돌린 뒤 스캔.
   //    똑바로 찍힌 것(기울기 0°)도 여기서 끝남. 54개 변형 실측 53/54, 평균 0.35초
   let r=await scanDeskew(img);
   if(r.length) return r;
   // 2) 타일 순회: 주변 물체에 묻힌 작은 DataMatrix/흰색 QR.
   //    zbar 전체 각도 순회(사진당 4~7초)보다 훨씬 빠름(0.8~1.3초, 실측)
-  r=await scanTiles(img);
-  if(r.length) return r;
+  if(!m){ r=await scanTiles(img); if(r.length) return r; }     // 새 판독기를 못 쓸 때만
+  if(fastOnly) return [];
   // 3) zbar 고정 각도 순회(예비): 기울기 추정이 빗나간 경우
   r=await scanBarcodeImg(img,{zxing:false});
   if(r.length) return r;
-  // 4) ZXing 전체: 화면을 꽉 채운 큰 코드(타일보다 커서 타일로는 못 잡는 경우)
-  return scanBarcodeImg(img,{zbar:false});
+  // 4) ZXing 전체: 새 판독기를 못 쓸 때만
+  return m?[]:scanBarcodeImg(img,{zbar:false});
 }
 
 // ===== 기울기 보정 스캔 =====
@@ -2058,10 +2240,10 @@ function rotatedData(img,deg,tw){
   return ctx.getImageData(0,0,w,h);
 }
 
-async function scanDeskew(img){
+async function scanDeskew(img,quick){
   let skews;
-  try{ skews=estimateSkews(img,3); }catch(e){ return []; }
-  for(const a of skews) for(const tw of [1600,1000,2000]){
+  try{ skews=estimateSkews(img,quick?1:3); }catch(e){ return []; }
+  for(const a of skews) for(const tw of (quick?[1600]:[1600,1000,2000])){
     try{
       const symbols=await zbarWasm.scanImageData(rotatedData(img,-a,tw));
       if(symbols&&symbols.length)
@@ -2119,7 +2301,12 @@ async function scanTiles(img){
 // 이미지 또는 캔버스를 받아 바코드/QR 디코딩(자동 문서보정 결과에도 재사용)
 // opts.zbar / opts.zxing 로 단계 선택(기본 둘 다). 사진 OCR은 그 사이에 타일 스캔을 끼움.
 async function scanBarcodeImg(img,opts){
-  const useZbar=!opts||opts.zbar!==false, useZxing=!opts||opts.zxing!==false;
+  const useZbar=!opts||opts.zbar!==false; let useZxing=!opts||opts.zxing!==false;
+  if(useZxing){
+    const m=await scanMatrix(img,2000);
+    if(m&&m.length) return m;
+    if(m) useZxing=false;                                      // 새 판독기가 이미 확인함
+  }
   // 중요: 요즘 폰 사진은 4000px+ 라 zbar가 풀해상도에서 오히려 실패함.
   // 목표 너비(1600/1000/2000px)로 '정규화'한 뒤 여러 각도로 시도 → 인식률↑, 속도↑.
   // 30° 간격 회전으로 비스듬히(평면 기울기) 찍힌 바코드도 대응(원근 왜곡은 라이브 스캔 권장).
