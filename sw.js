@@ -1,4 +1,4 @@
-const CACHE = 'barcode-v56';
+const CACHE = 'barcode-v57';
 
 // 앱 핵심(로컬) — 반드시 캐시. 이 중 하나라도 실패하면 install 실패하므로 로컬만 둠.
 const CORE = [
@@ -6,6 +6,7 @@ const CORE = [
 ];
 // 외부 CDN — 있으면 좋지만 실패해도 install을 막지 않음(best-effort).
 const CDN = [
+  './audit.js?v=barcode-v57',                   // 자산 실사모드(PC)
   './zxing-reader.js', './zxing_reader.wasm',   // DataMatrix/QR 판독기(앱에 포함)
   'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js',
