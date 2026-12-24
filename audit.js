@@ -141,7 +141,8 @@ function auditStart(){
 #audit .d{width:9px;height:9px;border-radius:50%;flex:none;background:#555}#audit .d.s1{background:#4cc38a}#audit .d.s2{background:#f0b429}#audit .d.s3{background:#ff6b6b}
 #audit .vw{flex:1;min-width:0;display:flex;flex-direction:column}#auPh{flex:1;min-height:0;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#9a9a9a}
 #auPh img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
-#audit .ed{padding:14px 20px 16px;border-top:1px solid #333;display:grid;grid-template-columns:190px 1fr auto;gap:8px 12px;align-items:center;flex:none}
+#audit .ed{padding:14px 20px 16px;border-top:1px solid #333;display:grid;gap:10px;flex:none}#audit .rw{display:flex;gap:10px;align-items:center;min-width:0}#auOwner{flex:1;min-width:0}#auVal{flex:1;min-width:0}
+#audit .sg{display:flex;flex:none;border:1px solid #444;border-radius:6px;overflow:hidden}#audit .sg button{background:#262626;border:0;border-right:1px solid #444;padding:9px 12px;white-space:nowrap}#audit .sg button:last-child{border-right:0}#audit .sg button.on{background:#e8e8e8;color:#111;font-weight:700}#audit .sg button:focus-visible{outline-offset:-2px}#audit kbd{font:12px 'Segoe UI',sans-serif;margin-left:7px;opacity:.65}
 #auVal{background:#262626;border:1px solid #444;border-radius:5px;font-size:22px!important;padding:8px 12px;font-weight:700;width:100%}#auVal.s2{border-color:#f0b429}#auVal.s3{border-color:#ff6b6b}
 #audit select{background:#262626;border:1px solid #444;border-radius:5px;padding:11px 8px}#audit .ed p{grid-column:1/-1;margin:0;color:#9a9a9a;font-size:13px}#audit .ed p b{color:#e8e8e8;font-weight:400}#audit .wn{color:#f0b429!important}#audit .er{color:#ff6b6b!important}
 #audit input:focus,#audit button:focus-visible,#audit select:focus{outline:2px solid #4aa8ff;outline-offset:1px}
@@ -153,13 +154,12 @@ function auditStart(){
 <div class="hd"><b>자산 실사</b><span id="auSum"></span><button data-a="close">실사모드 닫기</button></div>
 <div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span id="auProg"></span>
 <button class="b" data-a="stop" id="auStop">멈추기</button><button class="b" data-a="open">폴더 열기</button><button class="b" data-a="retry" id="auRetry">실패한 것만 다시 인식</button><button class="b pri" data-a="confirm" id="auOk">확정</button></div>
-<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPh"></div><div class="ed"><select id="auKind" aria-label="사진 종류"><option value="n">사용자 이름</option><option value="a">자산 일련번호</option><option value="x">파일명 바꾸지 않음</option></select><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><div><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><label for="auOwner">이 자산의 사용자</label><select id="auOwner"></select><button class="b" data-a="uadd">＋ 사용자 추가</button><p id="auInfo"></p></div></div></div>
+<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPh"></div><div class="ed"><div class="rw"><div class="sg" id="auKind" role="group" aria-label="사진 종류"><button data-k="n">사용자 이름<kbd>F1</kbd></button><button data-k="a">자산 일련번호<kbd>F2</kbd></button><button data-k="x">파일명 바꾸지 않음<kbd>F3</kbd></button></div><label for="auOwner">사용자</label><select id="auOwner"></select><button class="b" data-a="uadd">＋ 사용자 추가</button></div><div class="rw"><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><p id="auInfo"></p></div></div></div>
 <div class="bd" id="auEmptyBox"><div id="auEmpty"><h2>실사 사진이 든 폴더를 여세요</h2><p>사진을 찍은 날짜순으로 세우고, 이름 사진 다음에 나오는 일련번호 사진을 그 사람의 자산으로 묶습니다. 확정을 누르기 전에는 사진 파일을 바꾸지 않습니다.</p><button class="b pri" data-a="open">폴더 열기</button></div></div>
 <div id="auDlg"></div>`;
     document.body.appendChild(d);
     d.addEventListener('click',auClick);
     auEl('auVal').addEventListener('input',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.v=e.target.value; p.u=1; p.ed=1; p.s=auClean(p.v)?1:3; p.h=''; auRefresh(); });
-    auEl('auKind').addEventListener('change',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.k=e.target.value; p.u=1; p.kk=1; if(p.k==='n') p.o=null; if(p.k==='x'||auClean(p.v)) p.s=1; p.h=''; auRefresh(); auEl('auVal').focus(); });
     auEl('auOwner').addEventListener('change',e=>{ const g=+e.target.value, L=auPicked(); auCommit(); auAssign(L,g<0?null:AU.items[g]); });
     const A=auEl('auList'), hot=g=>A.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))||g!=null&&A.querySelectorAll('[data-g="'+g+'"]').forEach(x=>x.classList.add('drop')); let drag=null, over=null;
     A.addEventListener('dragstart',e=>{ const r=e.target.closest('.r'); if(!r) return; const p=AU.items[+r.dataset.i]; drag=AU.sel.has(p)?auPicked():[p]; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',p.name); });
@@ -176,8 +176,10 @@ function auditStart(){
 const auOn=()=>{ const a=auEl('audit'); return a&&a.classList.contains('on'); };
 function auKey(e){
   if(!auOn()||e.isComposing&&e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
-  if(auEl('auDlg').classList.contains('on')){ if(e.key==='Escape'&&!AU.renaming) auDlg(''); else if(e.key==='Enter'&&!e.isComposing&&e.target.id==='auNew'){ e.preventDefault(); auUserOk(); } return; }
-  if(!AU.items.length||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.target.tagName==='SELECT') return;
+  if(auEl('auDlg').classList.contains('on')){ if(/^F[1-3]$/.test(e.key)) e.preventDefault(); if(e.key==='Escape'&&!AU.renaming) auDlg(''); else if(e.key==='Enter'&&!e.isComposing&&e.target.id==='auNew'){ e.preventDefault(); auUserOk(); } return; }
+  if(!AU.items.length||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  const fk={F1:'n',F2:'a',F3:'x'}[e.key]; if(fk){ e.preventDefault(); if(!e.repeat) auSetKind(fk); return; }   // 브라우저 도움말(F1)·찾기(F3) 대신
+  if(e.target.tagName==='SELECT') return;
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); auMove(e.key==='ArrowDown'?1:-1); }
   else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){ e.preventDefault(); auNext(); }
 }
@@ -187,6 +189,7 @@ function auClick(e){
     if(e.ctrlKey||e.metaKey){ if(!AU.sel.size&&AU.items[AU.cur]) AU.sel.add(AU.items[AU.cur]); AU.sel.has(p)?AU.sel.delete(p):AU.sel.add(p); auMarks(); return; }
     AU.sel.clear(); auMarks(); auShow(i); return; }
   const b=e.target.closest('button'); if(!b) return; const a=b.dataset.a;
+  if(b.dataset.k){ auSetKind(b.dataset.k); return; }
   if(b.dataset.f){ AU.flt=b.dataset.f; auRefresh(); const v=auShown(); if(v.length&&!v.includes(AU.cur)) auShow(v[0]); }
   else if(a==='close'){ if(!AU.renaming) auEl('audit').classList.remove('on'); }
   else if(a==='open') auOpen(); else if(a==='next') auNext(); else if(a==='stop') AU.stop=true;
@@ -345,9 +348,17 @@ function auRefresh(){
   L.innerHTML=h||'<p style="padding:24px 14px;color:#9a9a9a;margin:0">해당하는 사진이 없습니다.</p>'; L.scrollTop=top; auOwnerSel(); auInfo(); auSave();
 }
 function auPaint(p){ const i=AU.items.indexOf(p); const r=document.querySelector('#auList .r[data-i="'+i+'"] i'); if(r) r.style.backgroundImage='url('+p.th+')'; if(i===AU.cur) auPhoto(); }
+function auKindMark(){ const p=AU.items[AU.cur]; document.querySelectorAll('#auKind button').forEach(b=>{ const on=!!p&&b.dataset.k===p.k; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); }
+// 종류 바꾸기(단추·F1~F3). 여러 장을 골랐으면 모두 바꿈
+function auSetKind(k){
+  const L=auPicked(); if(!L.length) return;
+  for(const p of L){ p.k=k; p.u=1; p.kk=1; p.ed=0; if(k==='n') p.o=null; if(k==='x'||auClean(p.v)) p.s=1; p.h=''; }
+  if(L.length>1) toast(L.length+'장의 종류를 바꿨습니다'); AU.sel.clear(); auRefresh(); auShow(AU.cur);
+}
 function auInfo(){
+  auKindMark();
   const p=AU.items[AU.cur],q=_auP[AU.cur]; if(!p) return;
-  auEl('auVal').className='s'+(q.dup?3:p.s); auEl('auVal').disabled=p.k==='x';
+  auEl('auVal').className='s'+(q.dup?3:p.s); auEl('auVal').readOnly=p.k==='x'; auEl('auVal').style.opacity=p.k==='x'?.5:1;
   auEl('auInfo').innerHTML=(AU.sel.size?'<b>'+AU.sel.size+'장 선택됨</b> · ':'')+(AU.cur+1)+' / '+AU.items.length+' · '+auDate(p.t)+' '+auTime(p.t)+' · '+auEsc(p.name)+' → <b>'+auEsc(q.to)+'</b>'+(q.dup?' · <span class="er">같은 파일명이 또 있습니다. 값을 고치거나 \'파일명 바꾸지 않음\'을 고르세요</span>':(p.h||(q.why&&p.k!=='x'))?' · <span class="wn">'+auEsc(p.h||q.why)+'</span>':'');
 }
 function auOwnerSel(){ const p=AU.items[AU.cur],o=auEl('auOwner'); if(!p) return; const u=p.k==='n'?p:p.o&&auIsUser(p.o)?p.o:null; o.value=u?AU.items.indexOf(u):-1; o.options[0].textContent=p.k==='n'||!_auP[AU.cur].own?'사진 순서대로':'사진 순서대로'+(u?'':' ('+_auP[AU.cur].own+')'); }
@@ -376,7 +387,7 @@ function auPhoto(){ const p=AU.items[AU.cur],b=auEl('auPh'); AU.zoom=1; if(p.big
 function auShow(i,keep){
   const p=AU.items[i]; if(!p) return; if(i!==AU.cur) auCommit(); AU.cur=i;
   const L=auEl('auList'),o=L.querySelector('.r.on'),r=L.querySelector('.r[data-i="'+i+'"]'); if(o) o.classList.remove('on'); if(r){ r.classList.add('on'); if(!keep) r.scrollIntoView({block:'nearest'}); }
-  auEl('auKind').value=p.k; const v=auEl('auVal'); if(v.value!==p.v) v.value=p.v; auOwnerSel(); auInfo(); auPhoto();
+  auKindMark(); const v=auEl('auVal'); if(v.value!==p.v) v.value=p.v; auOwnerSel(); auInfo(); auPhoto();
   if(!keep&&!auEl('auDlg').classList.contains('on')){ v.focus(); v.select(); }
 }
 function auMarks(){ document.querySelectorAll('#auList .r').forEach(r=>r.classList.toggle('sel',AU.sel.has(AU.items[+r.dataset.i]))); auInfo(); }
