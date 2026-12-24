@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.2</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.3</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -1228,6 +1228,48 @@ function copyVal(){
 }
 
 // ===== 3. 사진 OCR =====
+// ----- 아이폰 HEIC 사진 -----
+// 사파리는 그냥 열지만 크롬·엣지는 못 연다. 못 여는 경우에만 변환기(약 3MB)를 받아 JPG로 바꾼다.
+// 사진은 기기 안에서만 변환되고 어디에도 전송되지 않음.
+let _heicLib=null;
+function loadHeicLib(){
+  if(!_heicLib) _heicLib=new Promise((resolve,reject)=>{
+    const el=document.createElement('script');
+    el.src='https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
+    el.integrity='sha384-f0j56i/85T2+bZ9Y5sSaw7lvxHImEr3LuncAm2tNkfvJdhfcNBPj7ES//QWvXCYC'; el.crossOrigin='anonymous';
+    el.onload=()=>resolve(); el.onerror=()=>{ _heicLib=null; el.remove(); reject(new Error('변환기를 받지 못함')); };
+    document.head.appendChild(el);
+  });
+  return _heicLib;
+}
+async function isHeicFile(f){
+  if(/hei[cf]/i.test(f.type)||/\.hei[cf]$/i.test(f.name||'')) return true;
+  try{ return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/.test(await f.slice(4,12).text()); }catch(e){ return false; }
+}
+// 화면에 열 수 있는 파일로 준비. 성공하면 true
+async function prepareItem(item){
+  if(item.readable) return true;
+  if(!await isHeicFile(item.file)) return item.readable=true;
+  try{ await fileToImage(item.file); return item.readable=true; }catch(e){}   // 자체 지원(사파리 등)
+  try{
+    item.status='HEIC 변환 중...'; renderQueue();
+    await loadHeicLib();
+    const blob=await HeicTo({blob:item.file,type:'image/jpeg',quality:0.92});
+    URL.revokeObjectURL(item.url);
+    item.file=new File([blob],item.file.name,{type:'image/jpeg'});
+    item.url=ocrFiles.includes(item)?URL.createObjectURL(blob):'';            // 변환 중 삭제된 사진은 무시
+    item.status='대기'; item.failed=false; item.readable=true;
+  }catch(e){
+    item.failed=true; item.status='HEIC 변환 실패'+(navigator.onLine?'':' (인터넷 연결 필요)');
+  }
+  renderQueue();
+  return !!item.readable;
+}
+let _prepChain=Promise.resolve();   // 여러 장은 한 장씩 차례로(메모리 절약)
+function queuePrepare(item){
+  item.ready=_prepChain=_prepChain.then(()=>ocrFiles.includes(item)?prepareItem(item):false).catch(()=>false);
+}
+
 function addPhotos(e){
   const files=Array.from(e.target.files);
   if(!files.length)return;
@@ -1235,7 +1277,9 @@ function addPhotos(e){
   files.forEach(f=>{
     const id='ocr_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
     const url=URL.createObjectURL(f);
-    ocrFiles.push({id,file:f,url,status:'대기',words:[]});
+    const item={id,file:f,url,status:'대기',words:[]};
+    ocrFiles.push(item);
+    queuePrepare(item);
   });
 
   renderQueue();
@@ -1348,6 +1392,11 @@ async function runBatchOCR(){
 
   for(let i=0;i<ocrFiles.length;i++){
     const item=ocrFiles[i];
+    if(!item.readable){                                       // HEIC 변환이 끝나길 기다림(실패했으면 다시 시도)
+      txt.textContent='('+(i+1)+'/'+ocrFiles.length+') 사진 변환 중...';
+      if(!await item.ready && !await prepareItem(item)) continue;
+      if(ocrFiles[i]!==item){ i--; continue; }                // 기다리는 동안 목록이 바뀜
+    }
     if(item.status!=='대기'){
       bar.style.width=((i+1)/ocrFiles.length*100)+'%';
       continue;
@@ -1873,8 +1922,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v6.2';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v52';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v6.3';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v53';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
