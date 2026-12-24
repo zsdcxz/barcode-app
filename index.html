@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.5</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.6</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -421,7 +421,7 @@ textarea::placeholder{color:#444}
   <!-- ========== 3. 사진 OCR ========== -->
   <div class="page on" id="pg-ocr">
     <div class="ocr-upload" id="ocrUpload">
-      <input type="file" accept="image/*" multiple onchange="addPhotos(event)">
+      <input type="file" id="ocrFileIn" accept="image/*" multiple onchange="addPhotos(event)">
       <div class="icon">🖼️</div>
       <p>사진을 선택하세요 (복수 선택 가능)</p>
       <div class="sub">QR·바코드를 인식합니다</div>
@@ -1271,6 +1271,23 @@ function queuePrepare(item){
   item.ready=_prepChain=_prepChain.then(()=>ocrFiles.includes(item)?prepareItem(item):false).catch(()=>false);
 }
 
+// PC 파일 선택 창: 윈도우에 HEIC가 이미지로 등록돼 있지 않으면 image/* 만으로는 목록에서 숨겨진다 → 확장자를 직접 지정.
+// 폰은 그대로 둠(최근 사진이 먼저 나오는 기본 사진 선택창 유지, 아이폰은 자동으로 JPG 변환)
+if(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1))
+  document.getElementById('ocrFileIn').accept='image/*,.heic,.heif';
+
+// 붙여넣기(Ctrl+V): 탐색기에서 복사한 사진 파일이나 화면 캡처
+document.addEventListener('paste',async e=>{
+  if(!document.getElementById('pg-ocr').classList.contains('on')) return;
+  const all=Array.from((e.clipboardData&&e.clipboardData.files)||[]), files=[];
+  if(!all.length) return;
+  e.preventDefault();
+  for(const f of all) if(/^image\//.test(f.type)||await isHeicFile(f)) files.push(f);
+  if(!files.length){ toast('붙여넣은 파일 중 사진이 없습니다'); return; }
+  addPhotos({target:{files}});
+  toast('사진 '+files.length+'장 추가됨');
+});
+
 function addPhotos(e){
   const files=Array.from(e.target.files);
   if(!files.length)return;
@@ -1945,8 +1962,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v6.5';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v55';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v6.6';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v56';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
