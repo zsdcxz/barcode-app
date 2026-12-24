@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.4</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v6.5</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -450,6 +450,7 @@ textarea::placeholder{color:#444}
     <button class="btn btn-full" id="ocrStartBtn" style="display:none" onclick="runBatchOCR()">
       전체 인식 시작
     </button>
+    <button class="btn btn-full" id="ocrRetryBtn" style="display:none;margin-top:8px;background:#b3541e" onclick="runBatchOCR('failed')"></button>
 
     <div class="prog" id="ocrProg" style="display:none">
       <div class="bar" id="ocrBar"></div>
@@ -1283,11 +1284,24 @@ function addPhotos(e){
   });
 
   renderQueue();
-  document.getElementById('ocrStartBtn').style.display='block';
   e.target.value='';
 }
 
+// 인식 단추 상태: 새 사진이 있으면 새 사진만, 다 끝났으면 전체 다시. 실패가 있으면 실패만 다시 단추 표시
+let ocrBusy=false;
+function updateOcrButtons(){
+  const waiting=ocrFiles.filter(f=>!f.failed&&/^(대기|HEIC 변환 중)/.test(f.status)).length;
+  const failed=ocrFiles.filter(f=>f.failed).length;
+  const b=document.getElementById('ocrStartBtn'), r=document.getElementById('ocrRetryBtn');
+  b.style.display=ocrFiles.length?'block':'none';
+  b.disabled=r.disabled=ocrBusy;
+  if(!ocrBusy) b.textContent=waiting===ocrFiles.length?'전체 인식 시작':(waiting?'새 사진 '+waiting+'장 인식':'전체 다시 인식');
+  r.style.display=failed&&!ocrBusy?'block':'none';
+  r.textContent='🔁 실패한 '+failed+'장만 다시 인식';
+}
+
 function renderQueue(){
+  updateOcrButtons();
   const q=document.getElementById('ocrQueue');
   q.innerHTML='';
   // 큐 헤더(장수 + 전체 삭제)는 사진이 있을 때만
@@ -1326,7 +1340,6 @@ function removeOcr(idx){
   renderQueue();
   renderFailed();
   refreshOcrOutputs();
-  if(!ocrFiles.length) document.getElementById('ocrStartBtn').style.display='none';
 }
 
 // 올라온 사진 전체 삭제(인식 결과·실패 목록도 함께 초기화)
@@ -1338,8 +1351,6 @@ function clearAllPhotos(){
   renderQueue();
   renderFailed();
   refreshOcrOutputs();
-  const btn=document.getElementById('ocrStartBtn');
-  btn.style.display='none'; btn.disabled=false; btn.textContent='전체 인식 시작';
   document.getElementById('ocrProg').style.display='none';
   document.getElementById('ocrBar').style.width='0';
   document.getElementById('ocrText').style.display='none';
@@ -1379,19 +1390,31 @@ function pickWord(text){
   toast('확인·수정 후 생성하세요: '+text);
 }
 
-async function runBatchOCR(){
+async function runBatchOCR(mode){
+  if(ocrBusy||!ocrFiles.length) return;
   const prog=document.getElementById('ocrProg');
   const bar=document.getElementById('ocrBar');
   const txt=document.getElementById('ocrText');
   prog.style.display='block';
   txt.style.display='block';
-  document.getElementById('ocrStartBtn').disabled=true;
-  // 재인식: 이전에 실패/미인식한 사진은 다시 시도(글자 OCR 토글 변경 후 재시도 대응)
-  ocrFiles.forEach(f=>{ if(f.failed||/실패|미인식|오류/.test(f.status||'')){ f.status='대기'; f.failed=false; f.words=[]; } });
+  // mode 'failed': 실패한 사진만. 그 외: 새 사진이 있으면 새 사진만, 없으면 전체 다시(수동 보정한 것은 유지)
+  const reset=f=>{ f.status='대기'; f.failed=false; f.words=[]; };
+  if(mode==='failed') ocrFiles.filter(f=>f.failed).forEach(reset);
+  else if(!ocrFiles.some(f=>!f.failed&&/^(대기|HEIC 변환 중)/.test(f.status))){
+    ocrFiles.filter(f=>!/^수동 보정/.test(f.status)).forEach(reset);
+    ocrScanned.clear();
+  }
+  ocrBusy=true; updateOcrButtons();
+  try{ await runBatchItems(prog,bar,txt); }
+  finally{ ocrBusy=false; updateOcrButtons(); renderFailed(); }
+}
+
+async function runBatchItems(prog,bar,txt){
   document.getElementById('ocrFailed').innerHTML='';
 
   for(let i=0;i<ocrFiles.length;i++){
     const item=ocrFiles[i];
+    if(item.failed) continue;
     if(!item.readable){                                       // HEIC 변환이 끝나길 기다림(실패했으면 다시 시도)
       txt.textContent='('+(i+1)+'/'+ocrFiles.length+') 사진 변환 중...';
       if(!await item.ready && !await prepareItem(item)) continue;
@@ -1540,10 +1563,6 @@ async function runBatchOCR(){
 
   const failCount=ocrFiles.filter(f=>f.failed).length;
   txt.textContent=failCount?('완료 — 인식 실패 '+failCount+'장'):'전체 인식 완료!';
-  document.getElementById('ocrStartBtn').disabled=false;
-  document.getElementById('ocrStartBtn').textContent='다시 인식';
-
-  renderFailed();
   refreshOcrOutputs();
 }
 
@@ -1555,8 +1574,10 @@ const ocrScanned=new Set();      // 집중 완료(스캔완료)된 인덱스
 
 function refreshOcrOutputs(){
   const allWords=ocrFiles.filter(f=>!f.failed).flatMap(f=>f.words).map(w=>w.text);
+  const doneTags=new Set([...ocrScanned].map(i=>ocrTags[i]));
   ocrTags=[...new Set(allWords)];
-  ocrFocusIndex=null; ocrScanned.clear();   // 새 인식 결과면 상태 초기화
+  ocrFocusIndex=null; ocrScanned.clear();
+  ocrTags.forEach((t,i)=>{ if(doneTags.has(t)) ocrScanned.add(i); });   // 이미 스캔 완료한 태그 표시는 유지
   document.getElementById('ocrMergeRow').style.display=ocrTags.length?'flex':'none';
   renderOcrCards();
 }
@@ -1924,8 +1945,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v6.4';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v54';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v6.5';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v55';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2009,7 +2030,7 @@ function expressToServiceTag(numStr){
 // 높이가 비슷하고 옆으로 이어지는 덩어리끼리 묶는다. 반환: 읽기 좋게 잘라 키운 줄 캔버스들
 function findTextLines(img,angle,tw){
   const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
-  const data=imageToData(img,angle,Math.min(1.5,tw/Math.max(iw,ih)));
+  const data=rotatedData(img,angle,Math.min(tw,1.5*Math.max(iw,ih)),'#000');
   const W=data.width, H=data.height, d=data.data, N=W*H;
   const g0=new Float32Array(N), g=new Float32Array(N), hist=new Uint32Array(256);
   for(let i=0,j=0;j<N;i+=4,j++){ g0[j]=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114; hist[g0[j]|0]++; }
@@ -2123,14 +2144,26 @@ async function readTagLines(img,worker){
   let best=[];
   await worker.setParameters({tessedit_pageseg_mode:'7'});     // 한 줄 모드
   try{
-    for(const angle of [0,180,90,270]){
-      const got=[];
-      for(const c of findTextLines(img,angle,1600)){
-        const {data}=await worker.recognize(c);
-        got.push({text:data.text||'',conf:data.confidence||0});
-        const r=pickTags(got); if(r.verified) return r.words;
+    // 줄 찾기는 ±12° 안팎까지만 견디므로, 많이 기운 사진은 라벨 기울기만큼 돌린 방향도 시도
+    const angles=[0], add=a=>{ a=((a%360)+360)%360; if(angles.every(b=>{ const d=Math.abs(a-b); return Math.min(d,360-d)>8; })) angles.push(a); };
+    let sk=[]; try{ sk=estimateSkews(img,3).filter(a=>Math.abs(a)>8); }catch(e){}
+    sk.slice(0,2).forEach(a=>add(-a));
+    [180,90,270].forEach(add);
+    sk.forEach(a=>[0,180,90,270].forEach(q=>add(q-a)));
+    // 1회차: 방향마다 앞의 4줄만 읽어 보고, 또렷한 글자가 없으면 방향이 틀린 것으로 보고 넘어감
+    // 2회차: 그래도 태그가 없으면 남은 줄까지 모두 읽음
+    const st=[];
+    for(let pass=0;pass<2;pass++) for(let n=0;n<angles.length;n++){
+      const o=st[n]||(st[n]={lines:findTextLines(img,angles[n],1600),i:0,got:[],clear:false});
+      while(o.i<o.lines.length){
+        if(!pass&&o.i>=4&&!o.clear) break;
+        const {data}=await worker.recognize(o.lines[o.i++].toDataURL());   // 창이 뒤에 있어도 느려지지 않는 방식
+        const text=(data.text||'').trim(), conf=data.confidence||0;
+        if(conf>=75&&text.replace(/[^A-Za-z0-9]/g,'').length>=5) o.clear=true;
+        o.got.push({text,conf});
+        const r=pickTags(o.got); if(r.verified) return r.words;
       }
-      const r=pickTags(got);
+      const r=pickTags(o.got);
       if(r.strong) return r.words;
       if(r.words.length&&(!best.length||r.words[0].conf>best[0].conf)) best=r.words;
     }
@@ -2280,14 +2313,14 @@ function estimateSkews(img,k){
 }
 
 // 캔버스를 키워서 회전(모서리 잘림 없음, 흰 배경). tw=긴 변 목표 px
-function rotatedData(img,deg,tw){
+function rotatedData(img,deg,tw,bg){
   const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
   const sc=tw/Math.max(iw,ih), sw=iw*sc, sh=ih*sc, rad=deg*Math.PI/180;
   const cs=Math.abs(Math.cos(rad)), sn=Math.abs(Math.sin(rad));
   const w=Math.round(sw*cs+sh*sn), h=Math.round(sw*sn+sh*cs);
   const c=document.createElement('canvas'); c.width=w; c.height=h;
   const ctx=c.getContext('2d');
-  ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=bg||'#fff'; ctx.fillRect(0,0,w,h);
   ctx.translate(w/2,h/2); ctx.rotate(rad); ctx.drawImage(img,-sw/2,-sh/2,sw,sh);
   return ctx.getImageData(0,0,w,h);
 }
