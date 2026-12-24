@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.2</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.3</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -1964,8 +1964,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v7.2';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v59';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v7.3';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v60';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
