@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.0</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.1</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -1964,8 +1964,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v7.0';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v57';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v7.1';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v58';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2587,7 +2587,7 @@ async function readBarLabel(img,worker,dbg){
         const S=up?barStrip(F,r,r.t0-.12*l,r.t1+.12*l,-far*h,-.5*h,H):barStrip(F,r,r.t0-.12*l,r.t1+.12*l,.5*h,far*h,H), lv=stripLevels(S); if(lv.hi-lv.lo<20) break;
         for(let i=0;i<S.v.length;i++) S.v[i]=255-S.v[i];
         const q=Uint8Array.from(S.v).sort(), c=stripCanvas(S,0,S.w,{a:0,b:S.h,lo:q[q.length*.35|0],hi:q[q.length*.97|0]},!up,H); if(dbg) dbg(c);
-        const o=await ocr(c,'6'), m=o.t.toUpperCase().replace(/[^A-Z0-9]/g,'').match(/([A-Z0-9]{4}H[A-Z][A-Z][A-Z0-9])([0-9OILSBZ]{6})([A-Z0-9])/);
+        const o=await ocr(c,'6'), m=o.t.toUpperCase().replace(/[^A-Z0-9]/g,'').match(/([A-Z0-9]{4}H[A-Z0-9]{3})([0-9OILSBZ]{6})([A-Z0-9])/);
         if(m) add(m[1].replace(/^O/,'0')+m[2].replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2')+m[3],o.c);
       }
       if(votes.size) break;

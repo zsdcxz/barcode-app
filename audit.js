@@ -42,10 +42,10 @@ function platePieces(img,B){
   let bs=null; for(let sl=-.16;sl<=.161;sl+=.04) for(let y=40;y<h-20;y+=6){ let s=0; const hh=w*.105; for(const q of C){ const Y=y+sl*((q.x0+q.x1)/2-w/2); if(Math.abs(q.cy-Y)<hh&&q.y0>Y-hh*1.35&&q.y1<Y+hh*1.35) s+=q.n*(1-.3*Math.abs(q.cy-Y)/hh); } if(!bs||s>bs.s) bs={s,y,sl}; }
   const hh=w*.105,K=C.filter(q=>{ const Y=bs.y+bs.sl*((q.x0+q.x1)/2-w/2); return Math.abs(q.cy-Y)<hh&&q.y0>Y-hh*1.35&&q.y1<Y+hh*1.35; }).sort((a,b)=>a.x0-b.x0);
   const big=K.filter(q=>q.y1-q.y0>w*.065), md=(A,f)=>A.map(f).sort((a,b)=>a-b)[A.length>>1];   // 글자 줄 위의 작은 로고, 아래의 얼룩 제거
-  if(big.length){ const tilt=q=>bs.sl*((q.x0+q.x1)/2-w/2), T=md(big,q=>q.y0-tilt(q)), Bt=md(big,q=>q.y1-tilt(q)); for(let i=K.length-1;i>=0;i--){ const q=K[i]; if(q.y1-q.y0<w*.045&&(q.y1-tilt(q)<T+w*.004||q.y0-tilt(q)>Bt+w*.004)||q.n<mxInk(K)*.03) K.splice(i,1); } }
+  if(big.length){ const tilt=q=>bs.sl*((q.x0+q.x1)/2-w/2), T=md(big,q=>q.y0-tilt(q)), Bt=md(big,q=>q.y1-tilt(q)); for(let i=K.length-1;i>=0;i--){ const q=K[i]; if(q.y1-q.y0<w*.045&&(q.y1-tilt(q)<T+w*.004||q.y0-tilt(q)>Bt+w*.03)||q.n<mxInk(K)*.03) K.splice(i,1); } }
   // 가로로 겹치거나 붙은 조각끼리 한 글자
   const G=[]; for(const q of K){ const l=G[G.length-1]; if(l&&(q.x0<=l.x1+w*.012||(Math.max(q.x1,l.x1)-l.x0<w*.215&&q.x0-l.x1<w*.035))){ l.x1=Math.max(l.x1,q.x1); l.y0=Math.min(l.y0,q.y0); l.y1=Math.max(l.y1,q.y1); l.C.push(q); l.n+=q.n; } else G.push({x0:q.x0,x1:q.x1,y0:q.y0,y1:q.y1,C:[q],n:q.n}); }
-  const mxn=Math.max(...G.map(q=>q.n)), Q=G.filter(q=>q.n>mxn*.22&&q.y1-q.y0>w*.07);
+  const mxn=Math.max(...G.map(q=>q.n)), Q=G.filter(q=>q.n>mxn*(B.plain?.15:.22)&&q.y1-q.y0>w*(B.plain?.045:.07));
   if(Q.length<2||Q.length>5) return {bad:1,n:Q.length,c};
   // 세로획이 가장 곧게 서는 옆 기울임 찾기
   let sh=0,bv=-1; for(let a=-.4;a<=.401;a+=.04){ let v=0; for(const q of Q){ const H=new Float32Array(400),cy=(q.y0+q.y1)/2; for(const z of q.C) for(const p of z.P) H[Math.max(0,Math.min(399,Math.round(p%w-q.x0+a*((p/w|0)-cy))+100))]++; for(const n of H) v+=n*n; } if(v>bv){ bv=v; sh=a; } }
@@ -61,20 +61,51 @@ function pieceCanvas(R,H,gap,shear,soft){
 }
 // 윈도우 로그인 화면처럼 파란 화면이 넓은 사진인지
 function isBlueScreen(img){ const {d,W,H}=smallData(img,160); let n=0; for(let i=0;i<W*H;i++){ const r=d[i*4],g=d[i*4+1],b=d[i*4+2]; if(b>70&&b>r*1.6&&b>g*1.35) n++; } return n>W*H*.4; }
-async function readName(img,kor,dbg){
+// 띠가 없는 명패: 밝은 판 위에 비슷한 크기로 나란히 놓인 검은 글자 2~4개를 찾아 그 둘레를 명패로 봄("과장 홍길동"이면 큰 글자만)
+function findPlainPlate(img){
+  const {d,W,H,k}=smallData(img,640),N=W*H,g=new Float32Array(N),I=new Float64Array((W+1)*(H+1));
+  for(let i=0;i<N;i++) g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+  for(let y=0;y<H;y++){ let s=0; for(let x=0;x<W;x++){ s+=g[y*W+x]; I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s; } }
+  const mean=(x0,y0,x1,y1)=>{ x0=Math.max(0,x0|0); y0=Math.max(0,y0|0); x1=Math.min(W,x1|0); y1=Math.min(H,y1|0); return (I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/Math.max(1,(x1-x0)*(y1-y0)); };
+  let best=null;
+  for(const R of [24,48,90]){
+    const ink=new Uint8Array(N); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const m=mean(x-R,y-R,x+R+1,y+R+1); ink[y*W+x]=g[y*W+x]<m*.66&&m>70?1:0; }
+    const seen=new Uint8Array(N),st=new Int32Array(N),C=[];
+    for(let s=0;s<N;s++){ if(!ink[s]||seen[s]) continue; let n=0,c=0,x0=W,x1=0,y0=H,y1=0; st[n++]=s; seen[s]=1;
+      while(n){ const p=st[--n],x=p%W,y=p/W|0; c++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; for(const q of [x?p-1:-1,x<W-1?p+1:-1,p-W,p+W]) if(q>=0&&q<N&&ink[q]&&!seen[q]){ seen[q]=1; st[n++]=q; } }
+      const w=x1-x0+1,h=y1-y0+1; if(c<14||w>W*.34||h>H*.6||w>h*7||x0<1||x1>W-2||y0<1||y1>H-2) continue; C.push({x0,x1,y0,y1,n:c}); }
+    // 획 조각 → 글자(가까운 조각끼리 합치되 정사각형에 가까운 크기까지만)
+    for(const S of [22,30,42,58,80,110,150]){
+      const G=[]; for(const c of C.filter(c=>Math.max(c.x1-c.x0,c.y1-c.y0)<S*1.25).sort((a,b)=>b.n-a.n)){ let t=null; for(const q of G){ const x0=Math.min(q.x0,c.x0),x1=Math.max(q.x1,c.x1),y0=Math.min(q.y0,c.y0),y1=Math.max(q.y1,c.y1); if(x1-x0<S*1.2&&y1-y0<S*1.25&&Math.max(c.x0-q.x1,q.x0-c.x1,c.y0-q.y1,q.y0-c.y1)<S*.2){ t=q; Object.assign(q,{x0,x1,y0,y1,n:q.n+c.n}); break; } } if(!t) G.push({...c}); }
+      const L=G.filter(q=>{ const w=q.x1-q.x0,h=q.y1-q.y0,f=q.n/((w+1)*(h+1)); return h>S*.6&&w>S*.4&&f>.14&&f<.62; }).map(q=>({...q,cx:(q.x0+q.x1)/2,cy:(q.y0+q.y1)/2,h:q.y1-q.y0}));
+      for(const a of L) for(const b of L){ const dx=b.cx-a.cx,dy=b.cy-a.cy; if(dx<S*.8||dx>S*3.2||Math.abs(dy)>dx*.42||Math.abs(a.h-b.h)>S*.35) continue;
+        const T=[a,b]; let l=b; const nx=L.find(q=>Math.abs(q.cx-b.cx-dx)<S*.45&&Math.abs(q.cy-b.cy-dy)<S*.3&&Math.abs(q.h-b.h)<S*.35); if(!nx) continue; T.push(nx); l=nx;
+        const x0=Math.min(...T.map(q=>q.x0)),x1=Math.max(...T.map(q=>q.x1)),y0=Math.min(...T.map(q=>q.y0)),y1=Math.max(...T.map(q=>q.y1)); 
+        // 글자 사이 바탕이 밝고 고른지
+        const bg=[]; for(let i=0;i<2;i++){ const p=T[i],q=T[i+1],x=(p.x1+q.x0)/2,y=(p.cy+q.cy)/2; for(let v=-.4;v<=.4;v+=.1) bg.push(g[Math.round(y+v*S)*W+Math.round(x)]); } for(const q of T) for(const v of [-.62,.62]) bg.push(g[Math.max(0,Math.min(H-1,Math.round(q.cy+v*q.h)))*W+Math.round(q.cx)]);
+        bg.sort((p,q)=>p-q); const lo=bg[bg.length*.15|0],hi=bg[bg.length*.85|0]; if(lo<85||hi-lo>lo*.35) continue;
+        const sc=T.reduce((s,q)=>s+q.h,0)*(1-Math.abs(nx.cx-b.cx-dx)/S*.5); if(!best||sc>best.sc) best={sc,T,S,a:Math.atan2(l.cy-a.cy,l.cx-a.cx)};
+      }
+    }
+  }
+  if(!best) return null; const T=best.T,u=[Math.cos(best.a),Math.sin(best.a)],hm=Math.max(...T.map(q=>q.h)),span=Math.hypot(T[2].cx-T[0].cx,T[2].cy-T[0].cy), L=(span+hm*1.1)/.8;
+  // platePieces가 쓰는 형식: 글자 줄 위에 가상의 띠
+  const mx=T[1].cx,my=T[1].cy; return {plain:1,a:best.a,mx:(mx+u[1]*L*.27)/k,my:(my-u[0]*L*.27)/k,t0:-L/2/k,L:L/k,h:0,W:W/k};
+}
+async function readName(img,kor,dbg,plain){
   const votes=new Map(), add=(s,c,w)=>{ const v=votes.get(s)||{n:0,c:0}; v.n+=w||1; v.c=Math.max(v.c,c); votes.set(s,v); };
   const rec=async(c,psm)=>{ await kor.setParameters({tessedit_pageseg_mode:psm}); return (await kor.recognize(c)).data; };
-  const B=findPlateBand(img); let kind='';
+  const B=plain||findPlateBand(img); let kind='';
   if(B){ kind='명패'; const R=platePieces(img,B); if(R&&R.c&&dbg) dbg(R.c,200);
     if(R&&!R.bad){ for(const [H,gap,sh,soft] of [[60,.12,0,1],[44,.12,0,0],[80,.2,0,1],[60,.3,0,0],[52,.12,.07,1],[52,.12,-.07,1],[38,.18,0,1]]){ const c=pieceCanvas(R,H,gap,sh,soft); if(dbg) dbg(c,70); const o=await rec(c,'7'),t=(o.text||'').replace(/[^가-힣]/g,''); if(t.length>=2&&t.length<=4) add(t,o.confidence,t.length===R.Q.length?(SURNAMES.includes(t[0])?2:1):.4); } } }
-  if(!votes.size){
+  if(!votes.size&&!plain){
     const blue=!B&&isBlueScreen(img), minH=blue||B?0:.035, minC=blue||B?45:85;
     const L=img.naturalWidth||img.width, H=img.naturalHeight||img.height; 
     for(const [ang,tw] of B?[[-B.a*180/Math.PI,1000]]:blue?[[0,1200],[0,1700]]:[[0,1200],[-15,900],[15,900]]){
       const c=document.createElement('canvas'),k=tw/Math.max(L,H),D=Math.ceil(Math.hypot(L,H)*k); c.width=ang?D:Math.round(L*k); c.height=ang?D:Math.round(H*k); const x=c.getContext('2d'); x.fillStyle='#888'; x.fillRect(0,0,c.width,c.height); x.translate(c.width/2,c.height/2); x.rotate(ang*Math.PI/180); x.drawImage(img,-L*k/2,-H*k/2,L*k,H*k);
       const o=await rec(c,'11'), W=(o.words||[]).map(w=>({t:w.text.replace(/[^가-힣]/g,''),c:w.confidence,...w.bbox})).filter(w=>w.t&&w.c>45), cs=[];
       for(let i=0;i<W.length;i++){ let a={...W[i],n:1}; cs.push(a); for(let j=i+1;j<W.length&&j<i+4;j++){ const b=W[j],h=a.y1-a.y0; if(Math.abs((b.y0+b.y1)-(a.y0+a.y1))>h||b.x0-a.x1>h*2.2||b.x0<a.x1-h*.3) break; a={t:a.t+b.t,c:(a.c*a.t.length+b.c*b.t.length)/(a.t.length+b.t.length),x0:a.x0,x1:b.x1,y0:Math.min(a.y0,b.y0),y1:Math.max(a.y1,b.y1)}; cs.push(a); } }
-      const ok=cs.filter(q=>q.t.length>=2&&q.t.length<=4&&SURNAMES.includes(q.t[0])&&q.c>=minC&&(q.y1-q.y0)>=Math.max(c.width,c.height)*minH&&(blue||B||q.t.length===3)&&!/^(암호|비밀|번호|로그|전자|제조|모니터|모델|인증|상호|기자재|정격|주의|경고|사용|대한|한국)/.test(q.t)).sort((a,b)=>(b.y1-b.y0)*(b.t.length===3?1.4:1)*b.c-(a.y1-a.y0)*(a.t.length===3?1.4:1)*a.c);
+      const ok=cs.filter(q=>q.t.length>=2&&q.t.length<=4&&SURNAMES.includes(q.t[0])&&q.c>=minC&&(q.y1-q.y0)>=Math.max(c.width,c.height)*minH&&(blue||B||q.t.length===3)&&!/^(조연월|제조연|연월|신고번|암호|비밀|번호|로그|전자|제조|모니터|모델|인증|상호|기자재|정격|주의|경고|사용|대한|한국)/.test(q.t)).sort((a,b)=>(b.y1-b.y0)*(b.t.length===3?1.4:1)*b.c-(a.y1-a.y0)*(a.t.length===3?1.4:1)*a.c);
       if(ok[0]){ add(ok[0].t,ok[0].c,ok[0].c>80?2:1); if(ok[0].c>80) break; }
     }
   }
@@ -84,7 +115,7 @@ async function readName(img,kor,dbg){
 
 // ===== 자산 실사모드 화면 =====
 // 폴더 열기 → 날짜순 정렬 → 인식(이름 사진 다음에 나오는 일련번호 사진은 그 사람 자산) → 확인·수정 → 파일명 변경
-const AU={dir:null,items:[],cur:0,flt:'all',busy:false,stop:false,run:0,ops:null,other:new Set(),zoom:1};
+const AU={dir:null,items:[],cur:0,flt:'all',busy:false,stop:false,run:0,ops:null,other:new Set(),zoom:1,sel:new Set(),store:{},ids:[]};
 const AU_KEY='auditState_v1', AU_EXT=/\.(heic|heif|jpe?g|png|webp|bmp)$/i;
 const auEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const auEl=id=>document.getElementById(id);
@@ -104,7 +135,8 @@ function auditStart(){
 #auProg{flex:1;color:#9a9a9a;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
 #audit .bd{flex:1;min-height:0;display:flex}#auList{width:350px;flex:none;overflow:auto;border-right:1px solid #333}
 #audit .u{padding:9px 14px 7px;font-weight:700;display:flex;justify-content:space-between;background:#1b1b1b;position:sticky;top:0;z-index:1}#audit .u small{color:#9a9a9a;font-weight:400}
-#audit .r{display:flex;align-items:center;gap:10px;padding:5px 14px;height:50px;cursor:pointer;scroll-margin:40px 0 0}#audit .r:hover{background:#202020}#audit .r.on{background:#12395a}
+#audit .r{display:flex;align-items:center;gap:10px;padding:5px 14px;height:50px;cursor:pointer;scroll-margin:40px 0 0}#audit .r:hover{background:#202020}#audit .r.on{background:#12395a}#audit .r.sel{box-shadow:inset 3px 0 #4aa8ff;background:#1a2c3b}#audit .r.on.sel{background:#12395a}#audit .drop{background:#1f4a2e!important}
+#audit .u button{background:none;border:0;color:#7cc0ff;padding:0;margin-right:10px;font-size:12px}#audit .ed label{color:#9a9a9a}#audit .uf{padding:6px 22px 18px;display:grid;gap:10px}#audit .uf #auNew{background:#262626;border:1px solid #444;border-radius:5px;font-size:20px;padding:9px 12px;width:100%}
 #audit .r i{width:52px;height:39px;border-radius:3px;background:#262626 center/cover;flex:none}#audit .r div{flex:1;min-width:0}#audit .r p{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#audit .r small{color:#9a9a9a}
 #audit .d{width:9px;height:9px;border-radius:50%;flex:none;background:#555}#audit .d.s1{background:#4cc38a}#audit .d.s2{background:#f0b429}#audit .d.s3{background:#ff6b6b}
 #audit .vw{flex:1;min-width:0;display:flex;flex-direction:column}#auPh{flex:1;min-height:0;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#9a9a9a}
@@ -121,13 +153,19 @@ function auditStart(){
 <div class="hd"><b>자산 실사</b><span id="auSum"></span><button data-a="close">실사모드 닫기</button></div>
 <div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span id="auProg"></span>
 <button class="b" data-a="stop" id="auStop">멈추기</button><button class="b" data-a="open">폴더 열기</button><button class="b" data-a="retry" id="auRetry">실패한 것만 다시 인식</button><button class="b pri" data-a="confirm" id="auOk">확정</button></div>
-<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPh"></div><div class="ed"><select id="auKind" aria-label="사진 종류"><option value="n">사용자 이름</option><option value="a">자산 일련번호</option><option value="x">파일명 바꾸지 않음</option></select><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><div><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><p id="auInfo"></p></div></div></div>
+<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPh"></div><div class="ed"><select id="auKind" aria-label="사진 종류"><option value="n">사용자 이름</option><option value="a">자산 일련번호</option><option value="x">파일명 바꾸지 않음</option></select><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><div><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><label for="auOwner">이 자산의 사용자</label><select id="auOwner"></select><button class="b" data-a="uadd">＋ 사용자 추가</button><p id="auInfo"></p></div></div></div>
 <div class="bd" id="auEmptyBox"><div id="auEmpty"><h2>실사 사진이 든 폴더를 여세요</h2><p>사진을 찍은 날짜순으로 세우고, 이름 사진 다음에 나오는 일련번호 사진을 그 사람의 자산으로 묶습니다. 확정을 누르기 전에는 사진 파일을 바꾸지 않습니다.</p><button class="b pri" data-a="open">폴더 열기</button></div></div>
 <div id="auDlg"></div>`;
     document.body.appendChild(d);
     d.addEventListener('click',auClick);
-    auEl('auVal').addEventListener('input',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.v=e.target.value; p.u=1; p.s=auClean(p.v)?1:3; p.h=''; auRefresh(); });
-    auEl('auKind').addEventListener('change',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.k=e.target.value; p.u=1; if(p.k==='x'||auClean(p.v)) p.s=1; p.h=''; auRefresh(); auEl('auVal').focus(); });
+    auEl('auVal').addEventListener('input',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.v=e.target.value; p.u=1; p.ed=1; p.s=auClean(p.v)?1:3; p.h=''; auRefresh(); });
+    auEl('auKind').addEventListener('change',e=>{ const p=AU.items[AU.cur]; if(!p) return; p.k=e.target.value; p.u=1; p.kk=1; if(p.k==='n') p.o=null; if(p.k==='x'||auClean(p.v)) p.s=1; p.h=''; auRefresh(); auEl('auVal').focus(); });
+    auEl('auOwner').addEventListener('change',e=>{ const g=+e.target.value, L=auPicked(); auCommit(); auAssign(L,g<0?null:AU.items[g]); });
+    const A=auEl('auList'), hot=g=>A.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))||g!=null&&A.querySelectorAll('[data-g="'+g+'"]').forEach(x=>x.classList.add('drop')); let drag=null, over=null;
+    A.addEventListener('dragstart',e=>{ const r=e.target.closest('.r'); if(!r) return; const p=AU.items[+r.dataset.i]; drag=AU.sel.has(p)?auPicked():[p]; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',p.name); });
+    A.addEventListener('dragover',e=>{ const t=e.target.closest('[data-g]'); if(!drag||!t||+t.dataset.g<0){ return; } e.preventDefault(); if(over!==t.dataset.g){ over=t.dataset.g; hot(over); } });
+    A.addEventListener('drop',e=>{ const t=e.target.closest('[data-g]'); if(!drag||!t||+t.dataset.g<0) return; e.preventDefault(); const l=drag,u=AU.items[+t.dataset.g]; drag=over=null; hot(); auCommit(); auAssign(l,u); });
+    A.addEventListener('dragend',()=>{ drag=over=null; hot(); });
     auEl('auPh').addEventListener('wheel',e=>{ const g=auEl('auPh').querySelector('img'); if(!g) return; e.preventDefault(); const b=auEl('auPh').getBoundingClientRect();
       if(AU.zoom===1) g.style.transformOrigin=(e.clientX-b.left)+'px '+(e.clientY-b.top)+'px'; AU.zoom=Math.max(1,Math.min(8,AU.zoom*(e.deltaY<0?1.25:.8))); g.style.transform='scale('+AU.zoom+')'; },{passive:false});
     window.addEventListener('keydown',auKey,true);
@@ -138,13 +176,16 @@ function auditStart(){
 const auOn=()=>{ const a=auEl('audit'); return a&&a.classList.contains('on'); };
 function auKey(e){
   if(!auOn()||e.isComposing&&e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
-  if(auEl('auDlg').classList.contains('on')){ if(e.key==='Escape'&&!AU.renaming) auDlg(''); return; }
-  if(!AU.items.length||e.ctrlKey||e.altKey||e.metaKey) return;
+  if(auEl('auDlg').classList.contains('on')){ if(e.key==='Escape'&&!AU.renaming) auDlg(''); else if(e.key==='Enter'&&!e.isComposing&&e.target.id==='auNew'){ e.preventDefault(); auUserOk(); } return; }
+  if(!AU.items.length||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.target.tagName==='SELECT') return;
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); auMove(e.key==='ArrowDown'?1:-1); }
   else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){ e.preventDefault(); auNext(); }
 }
 function auClick(e){
-  const r=e.target.closest('.r'); if(r){ auShow(+r.dataset.i); return; }
+  const r=e.target.closest('.r'); if(r){ const i=+r.dataset.i,p=AU.items[i];
+    if(e.shiftKey){ const v=auShown(),a=v.indexOf(AU.cur),z=v.indexOf(i); if(a>=0) for(const j of v.slice(Math.min(a,z),Math.max(a,z)+1)) AU.sel.add(AU.items[j]); auMarks(); return; }
+    if(e.ctrlKey||e.metaKey){ if(!AU.sel.size&&AU.items[AU.cur]) AU.sel.add(AU.items[AU.cur]); AU.sel.has(p)?AU.sel.delete(p):AU.sel.add(p); auMarks(); return; }
+    AU.sel.clear(); auMarks(); auShow(i); return; }
   const b=e.target.closest('button'); if(!b) return; const a=b.dataset.a;
   if(b.dataset.f){ AU.flt=b.dataset.f; auRefresh(); const v=auShown(); if(v.length&&!v.includes(AU.cur)) auShow(v[0]); }
   else if(a==='close'){ if(!AU.renaming) auEl('audit').classList.remove('on'); }
@@ -152,6 +193,8 @@ function auClick(e){
   else if(a==='retry'){ AU.items.forEach(p=>{ if(p.s===3&&!p.u){ p.s=0; p.h=''; } }); auRun(); }
   else if(a==='confirm') auConfirm(); else if(a==='x') auDlg('');
   else if(a==='todup'){ auDlg(''); AU.flt='dup'; auRefresh(); const v=auShown(); if(v.length) auShow(v[0]); }
+  else if(a==='uadd'){ auCommit(); auUserDlg(); } else if(a==='uok') auUserOk(); else if(a==='uedit') auUserDlg(AU.items[+b.closest('.u').dataset.g]);
+  else if(a==='udel'){ AU.items[+b.closest('.u').dataset.g].b=''; auRefresh(); auShow(AU.cur,true); }
   else if(a==='rename') auRename(); else if(a==='undo') auUndo();
 }
 
@@ -170,15 +213,20 @@ async function auLoad(dir){
   await Promise.all(Array.from({length:8},async()=>{ let p; while(p=q.shift()){ try{ const f=await p.hd.getFile(); p.size=f.size; p.mt=f.lastModified; p.t=await auTaken(f)||f.lastModified; }catch(e){ p.t=0; p.gone=1; } if(++done%20===0) auEl('auProg').textContent='날짜 확인 '+done+' / '+items.length; } }));
   items.sort((a,b)=>a.t-b.t||a.name.localeCompare(b.name,'ko',{numeric:true}));
   for(const p of AU.items){ URL.revokeObjectURL(p.th); URL.revokeObjectURL(p.big); }
-  let old={}; try{ old=JSON.parse(localStorage.getItem(AU_KEY)||'{}'); }catch(e){}
-  let back=0; for(const p of items){ const o=old[auId(p)]; Object.assign(p,{k:'a',v:'',s:0,h:'',u:0,th:'',big:''}); if(o){ [p.k,p.v,p.s,p.h,p.u]=o; back++; } }
-  Object.assign(AU,{dir,items,other,cur:0,flt:'all',ops:null});
+  let old={}; try{ old=JSON.parse(localStorage.getItem(AU_KEY)||'{}'); }catch(e){} AU.store=old;
+  let back=0; for(const p of items){ const o=old[auId(p)]; Object.assign(p,{k:'a',v:'',s:0,h:'',u:0,b:'',kk:0,o:null,th:'',big:''}); if(o){ [p.k,p.v,p.s,p.h,p.u]=o; p.b=o[5]||''; p.kk=o[6]||0; p.oid=o[7]||''; if(!p.kk&&p.u) auFixKind(p); if(p.k==='a') p.v=auCode(p.v); back++; } }
+  const byId=new Map(items.map(p=>[auId(p),p])); for(const p of items){ if(p.oid) p.o=byId.get(p.oid)||null; delete p.oid; }
+  Object.assign(AU,{dir,items,other,cur:0,flt:'all',ops:null,ids:[...byId.keys()]}); AU.sel.clear();
   auRefresh(); auShow(0); if(back) toast('지난번에 확인하던 '+back+'장을 이어서 엽니다');
   auRun();
 }
 const auId=p=>p.name+'|'+p.size+'|'+p.mt;
 let _auSave=0;
-function auSave(now){ clearTimeout(_auSave); const f=()=>{ try{ const o={}; for(const p of AU.items) if(p.s) o[auId(p)]=[p.k,p.v,p.s,p.h,p.u]; localStorage.setItem(AU_KEY,JSON.stringify(o)); }catch(e){} }; if(now) f(); else _auSave=setTimeout(f,600); }
+function auSave(now){ clearTimeout(_auSave); const f=()=>{ try{                       // 폴더를 옮겨 다녀도 각각 이어서 할 수 있게 모아 둠
+    const o=AU.store; for(const k of AU.ids) delete o[k]; AU.ids=[];
+    for(const p of AU.items) if(p.s||p.b||p.o){ const k=auId(p); AU.ids.push(k); o[k]=[p.k,p.v,p.s,p.h,p.u,p.b,p.kk,p.o?auId(p.o):'']; }
+    const K=Object.keys(o); for(const k of K.slice(0,Math.max(0,K.length-9000))) delete o[k];
+    localStorage.setItem(AU_KEY,JSON.stringify(o)); }catch(e){} }; if(now) f(); else _auSave=setTimeout(f,600); }
 // 찍은 날짜(EXIF). HEIC·JPG 모두 앞부분에서 찾음
 async function auTaken(f){
   const b=new Uint8Array(await f.slice(0,524288).arrayBuffer());
@@ -209,17 +257,20 @@ async function auPicture(p){                                    // 화면에 열
 let _korWorker=null;
 function auKor(){ if(!_korWorker){ _korWorker=Tesseract.createWorker('kor',1); _korWorker.catch(()=>{ _korWorker=null; }); } return _korWorker; }
 // 자산 번호로 믿을 만한 모양: LG·삼성 모니터, 레노버, HP
-const auSerial=t=>/^\d{3}[A-Z]{4}[A-Z0-9]{5}$/.test(t)||/^P[CF][A-Z0-9]{6}$/.test(t)||/^[0-9][A-Z]{2}\d{3}[A-Z0-9]{4}$/.test(t)||/^[A-Z0-9]{4}H[A-Z]{2}[A-Z0-9]\d{6}[A-Z]$/.test(t);
+const auSerial=t=>/^K-?ONE\d{11}$/.test(t)||/^\d{3}[A-Z]{4}[A-Z0-9]{5}$/.test(t)||/^P[CF][A-Z0-9]{6}$/.test(t)||/^[0-9][A-Z]{2}\d{3}[A-Z0-9]{4}$/.test(t)||/^[A-Z0-9]{4}H[A-Z0-9]{3}\d{6}[A-Z]$/.test(t);
+const auDell=t=>/^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{7}$/.test(t)&&!/^(\d\d[A-Z]{2}\d|MEZ)/.test(t);
+const auCode=v=>{ const l=String(v).match(/^1S[A-Z0-9]{10}([A-Z0-9]{8})$/); return l?l[1]:v; };   // 레노버 바코드: 1S+모델 10자리+일련번호 8자리
 async function auRecognize(p){
   auAhead(p); const pic=p.pic; let got; try{ got=await pic; }finally{ p.pic=null; } const {blob,img}=got;
-  const codes=[...new Set((await scanBarcode(blob,true)).map(s=>{ const v=normalizeCodeValue(s.value), l=v.match(/^1S[A-Z0-9]{10}(P[CF][A-Z0-9]{6})$/); return l?l[1]:v; }))].filter(v=>v.length>=5);
-  if(codes.length){ const g=codes.filter(auSerial), v=(g.length?g:codes)[0]; return {k:'a',v,s:g.length===1||codes.length===1?1:2,h:codes.length>1&&g.length!==1?'바코드가 여러 개입니다: '+codes.join(', '):''}; }
+  const codes=[...new Set((await scanBarcode(blob,true)).map(x=>auCode(normalizeCodeValue(x.value))))].filter(v=>v.length>=5);
+  if(codes.length){ let g=codes.filter(auSerial); if(!g.length) g=codes.filter(auDell); const v=(g.length?g:codes)[0]; return {k:'a',v,s:g.length===1||codes.length===1?1:2,h:codes.length>1&&g.length!==1?'바코드가 여러 개입니다: '+codes.join(', '):''}; }
   const name=async()=>{ const r=await readName(img,await auKor()); return r.text?{k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}:null; };
   if(findPlateBand(img)) return await name()||{k:'n',v:'',s:3,h:'이름을 읽지 못했습니다'};
+  const pp=findPlainPlate(img); if(pp){ const r=await readName(img,await auKor(),null,pp); if(r.n>=2) return {k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}; }
   const eng=await getOcrWorker(), l=await readBarLabel(img,eng);
   if(l) return {k:'a',v:l.text,s:l.sure?1:2,h:l.sure?'':'글자로 읽은 값입니다'};
   if(isBlueScreen(img)){ const n=await name(); if(n) return n; }
-  const w=(await readTagLines(img,eng)).map(x=>x.text.replace(/^(SN|S\/N)/,'')).filter(auSerial);
+  const w=(await readTagLines(img,eng)).map(x=>x.text.replace(/^(SN|S\/N)/,'')).filter(t=>auSerial(t)||auDell(t));
   if(w.length) return {k:'a',v:w[0],s:2,h:'글자로 읽은 값입니다'};
   const n=await name(); if(n) return n;
   return {k:'a',v:'',s:3,h:'읽지 못했습니다'};
@@ -233,8 +284,8 @@ async function auRun(){
       const left=Math.round((Date.now()-t0)/Math.max(1,n)*(total-n)/60000);
       auEl('auProg').textContent='인식 중 '+(n+1)+' / '+total+(n>4?' · 약 '+Math.max(1,left)+'분 남음':''); auButtons();
       auAhead(p); auAhead(AU.items.find(x=>!x.s&&x!==p));
-      let r; try{ r=await auRecognize(p); }catch(e){ r={k:'a',v:'',s:3,h:/변환기/.test(e.message||'')?'사진 변환기를 받지 못했습니다(인터넷 확인)':'사진을 열지 못했습니다'}; }
-      if(!p.u) Object.assign(p,r);                              // 인식 중에 직접 고친 값은 건드리지 않음
+      let r; try{ r=await auRecognize(p); }catch(e){ r={k:'a',v:'',s:3,h:!window.Tesseract?'글자 읽기 도구를 받지 못했습니다. 새로고침 후 다시 인식해 주세요':/변환기/.test(e.message||'')?'사진 변환기를 받지 못했습니다(인터넷 확인)':'사진을 열지 못했습니다'}; }
+      if(!p.u) Object.assign(p,r); else if(!p.s) Object.assign(p,{v:r.v,s:r.s,h:r.h});                              // 인식 중에 직접 고친 값은 건드리지 않음
       n++; auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true);
       await new Promise(r=>setTimeout(r));
     }
@@ -242,13 +293,21 @@ async function auRun(){
 }
 
 // ---------- 새 이름·겹침 ----------
+// 묶음의 주인: 이름 사진(k==='n') 또는 직접 추가한 사용자(b=이름, 그 사진부터 시작). 옮긴 사진은 o가 가리키는 주인을 따름
+const auIsUser=p=>p.k==='n'||!!p.b;
+const auUserName=a=>!a?'':a.k==='n'?auClean(a.v):auClean(a.b);
+function auOwners(){ let c=null; return AU.items.map(p=>{ if(auIsUser(p)) c=p; return p.k==='n'?p:(p.o&&auIsUser(p.o)?p.o:c); }); }
+// 값의 모양에 맞춰 종류를 바로잡음: 한글 이름이면 사용자, 숫자가 든 번호면 자산. 종류를 직접 고른 사진은 그대로 둠
+function auFixKind(p){ const v=auClean(p.v); if(p.k==='a'&&/^[가-힣 ]{2,}$/.test(v)){ p.k='n'; p.o=null; return 1; } if(p.k==='n'&&/^(?=.*\d)[A-Za-z0-9\-]{6,}$/.test(v)){ p.k='a'; return 1; } return 0; }
+function auCommit(){ const p=AU.items[AU.cur]; if(!p||!p.ed) return; p.ed=0; if(!p.kk&&auFixKind(p)){ toast(p.k==='n'?"'"+auClean(p.v)+"' 사용자를 만들었습니다":'자산 사진으로 바꿨습니다'); auRefresh(); } }
+let _auO=[],_auPos=[];
 function auPlan(){
-  let own=null; const P=AU.items.map(p=>{
-    if(p.k==='n') own=auClean(p.v);
+  const W=auOwners(), P=AU.items.map((p,i)=>{
+    const own=auUserName(W[i]);
     const ext=p.name.slice(p.name.lastIndexOf('.')), v=auClean(p.v); let to=p.name, why='';
     if(p.k==='x') why='그대로 둠'; else if(!p.s) why='인식 전'; else if(!v) why='값이 없어 그대로 둠';
     else if(p.k==='n') to=v+ext; else if(!own) why='사용자 이름이 없어 그대로 둠'; else to=own+'_'+v+ext;
-    return {p,own:own||'',to,why,dup:false};
+    return {p,a:W[i],own,to,why,dup:false};
   });
   const m=new Map(); for(const o of AU.other) m.set(auFold(o),[null]);
   for(const q of P){ const k=auFold(q.to); if(!m.has(k)) m.set(k,[]); m.get(k).push(q); }
@@ -258,7 +317,7 @@ function auPlan(){
 }
 let _auP=[];
 const auNeeds=p=>p.s>1;
-const auShown=()=>AU.items.map((p,i)=>i).filter(i=>AU.flt==='all'||(AU.flt==='dup'?_auP[i].dup:auNeeds(AU.items[i])));
+const auShown=()=>_auO.filter(i=>AU.flt==='all'||(AU.flt==='dup'?_auP[i].dup:auNeeds(AU.items[i])));
 
 // ---------- 화면 ----------
 const auTime=t=>{ const d=new Date(t); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':'); };
@@ -268,34 +327,62 @@ function auButtons(){
   q('all').textContent='전체 '+I.length; q('chk').textContent='확인 필요 '+c; q('dup').textContent='이름 겹침 '+d; q('dup').style.display=d||AU.flt==='dup'?'':'none';
   document.querySelectorAll('#audit .f').forEach(b=>{ b.classList.toggle('on',b.dataset.f===AU.flt); b.disabled=!I.length; });
   auEl('auStop').style.display=AU.busy?'':'none'; auEl('auRetry').disabled=AU.busy||!f; auEl('auOk').disabled=AU.busy||!I.length||!I.some(p=>p.s);
-  auEl('auSum').textContent=I.length?AU.dir.name+' · 사진 '+I.length+'장 · 사용자 '+I.filter(p=>p.k==='n').length+'명 · 자산 '+I.filter(p=>p.s&&p.k==='a').length+'대':'';
+  auEl('auSum').textContent=I.length?AU.dir.name+' · 사진 '+I.length+'장 · 사용자 '+I.filter(auIsUser).length+'명 · 자산 '+I.filter(p=>p.s&&p.k==='a').length+'대':'';
 }
 function auRefresh(){
   const I=AU.items; auEl('auBody').style.display=I.length?'':'none'; auEl('auEmptyBox').style.display=I.length?'none':'';
   _auP=auPlan(); if(AU.flt==='dup'&&!_auP.some(q=>q.dup)) AU.flt='all'; auButtons(); if(!I.length) return;
-  const L=auEl('auList'), top=L.scrollTop, show=new Set(auShown()); let h='',open=-1;
-  const cnt=[]; let g=-1; I.forEach((p,i)=>{ if(p.k==='n'||i===0){ g++; cnt[g]=0; } if(p.k==='a') cnt[g]++; }); g=-1;
-  I.forEach((p,i)=>{ if(p.k==='n'||i===0) g++; if(!show.has(i)) return;
-    if(open!==g){ open=g; h+=`<div class="u">${auEsc(_auP[i].own||(p.k==='n'?'이름 확인 필요':'사용자 이름 없음'))}<small>자산 ${cnt[g]}</small></div>`; }
-    h+=`<div class="r${i===AU.cur?' on':''}" data-i="${i}"><i${p.th?` style="background-image:url(${p.th})"`:''}></i><div><p>${auEsc(p.v||(p.s?'(비어 있음)':'인식 전'))}</p><small>${_auP[i].dup?'<span class="er">이름 겹침</span>':auTime(p.t)+' · '+(p.k==='n'?'이름':p.k==='a'?'자산':'그대로 둠')}</small></div><span class="d s${_auP[i].dup?3:p.s}"></span></div>`; });
-  L.innerHTML=h||'<p style="padding:24px 14px;color:#9a9a9a;margin:0">해당하는 사진이 없습니다.</p>'; L.scrollTop=top; auInfo(); auSave();
+  const ix=new Map(I.map((p,i)=>[p,i])), G=new Map(), key=a=>a?ix.get(a):-1;
+  _auP.forEach((q,i)=>{ const g=key(q.a); if(!G.has(g)) G.set(g,[]); G.get(g).push(i); });
+  for(const a of I) if(a.b&&a.k!=='n'&&!G.has(ix.get(a))) G.set(ix.get(a),[]);   // 자산을 모두 옮겨 비어 있는 추가 사용자
+  const gs=[...G.keys()].sort((a,b)=>a-b); for(const g of gs) if(g>=0&&I[g].k==='n') G.get(g).sort((a,b)=>(a===g?-1:b===g?1:a-b));
+  _auO=gs.flatMap(g=>G.get(g)); _auPos=[]; _auO.forEach((i,n)=>_auPos[i]=n);
+  const ow=auEl('auOwner'), us=gs.filter(g=>g>=0); ow.innerHTML='<option value="-1">사진 순서대로</option>'+us.map(g=>`<option value="${g}">${auEsc(auUserName(I[g])||'(이름 없음)')} · ${auTime(I[g].t)}</option>`).join(''); 
+  const L=auEl('auList'), top=L.scrollTop, show=new Set(auShown()); let h='';
+  for(const g of gs){ const M=G.get(g).filter(i=>show.has(i)), a=I[g]; if(!M.length&&!(AU.flt==='all'&&a)) continue;
+    h+=`<div class="u" data-g="${g}"><span>${auEsc(a?auUserName(a)||'이름 확인 필요':'사용자 이름 없음')}</span><small>${a&&a.k!=='n'?'<button data-a="uedit">이름 수정</button><button data-a="udel">없애기</button>':''}자산 ${G.get(g).filter(i=>I[i].k==='a').length}</small></div>`;
+    for(const i of M){ const p=I[i]; h+=`<div class="r${i===AU.cur?' on':''}${AU.sel.has(p)?' sel':''}" draggable="true" data-i="${i}" data-g="${g}"><i${p.th?` style="background-image:url(${p.th})"`:''}></i><div><p>${auEsc(p.v||(p.s?'(비어 있음)':'인식 전'))}</p><small>${_auP[i].dup?'<span class="er">이름 겹침</span>':auTime(p.t)+' · '+(p.k==='n'?'이름':p.k==='a'?(p.o&&_auP[i].a===p.o?'옮긴 자산':'자산'):'그대로 둠')}</small></div><span class="d s${_auP[i].dup?3:p.s}"></span></div>`; } }
+  L.innerHTML=h||'<p style="padding:24px 14px;color:#9a9a9a;margin:0">해당하는 사진이 없습니다.</p>'; L.scrollTop=top; auOwnerSel(); auInfo(); auSave();
 }
 function auPaint(p){ const i=AU.items.indexOf(p); const r=document.querySelector('#auList .r[data-i="'+i+'"] i'); if(r) r.style.backgroundImage='url('+p.th+')'; if(i===AU.cur) auPhoto(); }
 function auInfo(){
   const p=AU.items[AU.cur],q=_auP[AU.cur]; if(!p) return;
   auEl('auVal').className='s'+(q.dup?3:p.s); auEl('auVal').disabled=p.k==='x';
-  auEl('auInfo').innerHTML=(AU.cur+1)+' / '+AU.items.length+' · '+auDate(p.t)+' '+auTime(p.t)+' · '+auEsc(p.name)+' → <b>'+auEsc(q.to)+'</b>'+(q.dup?' · <span class="er">같은 파일명이 또 있습니다. 값을 고치거나 \'파일명 바꾸지 않음\'을 고르세요</span>':(p.h||(q.why&&p.k!=='x'))?' · <span class="wn">'+auEsc(p.h||q.why)+'</span>':'');
+  auEl('auInfo').innerHTML=(AU.sel.size?'<b>'+AU.sel.size+'장 선택됨</b> · ':'')+(AU.cur+1)+' / '+AU.items.length+' · '+auDate(p.t)+' '+auTime(p.t)+' · '+auEsc(p.name)+' → <b>'+auEsc(q.to)+'</b>'+(q.dup?' · <span class="er">같은 파일명이 또 있습니다. 값을 고치거나 \'파일명 바꾸지 않음\'을 고르세요</span>':(p.h||(q.why&&p.k!=='x'))?' · <span class="wn">'+auEsc(p.h||q.why)+'</span>':'');
+}
+function auOwnerSel(){ const p=AU.items[AU.cur],o=auEl('auOwner'); if(!p) return; const u=p.k==='n'?p:p.o&&auIsUser(p.o)?p.o:null; o.value=u?AU.items.indexOf(u):-1; o.options[0].textContent=p.k==='n'||!_auP[AU.cur].own?'사진 순서대로':'사진 순서대로'+(u?'':' ('+_auP[AU.cur].own+')'); }
+// ---------- 다른 사용자로 옮기기 · 사용자 추가 ----------
+function auPicked(){ const p=AU.items[AU.cur]; return AU.sel.size?AU.items.filter(q=>AU.sel.has(q)):p?[p]:[]; }
+function auAssign(list,to){                                      // to=null 이면 사진 순서대로
+  list=list.filter(q=>q!==to); if(!list.length) return; let n=0;
+  for(const q of list){ if(q.k==='n'){ q.k='a'; } q.kk=1; q.o=to; q.u=1; if(q.s===2&&/이름/.test(q.h)) q.h='값을 확인해 주세요'; n++; }
+  AU.sel.clear(); auRefresh(); auShow(AU.cur); toast(to?n+"장을 '"+(auUserName(to)||'이름 없음')+"' 자산으로 옮겼습니다":n+'장을 사진 순서대로 되돌렸습니다');
+}
+function auUserDlg(edit){
+  const L=auPicked(), p=edit||L[0]; if(!p) return; AU.ud={edit,p,L}; const ph=!edit&&L.length===1&&!(p.k==='a'&&auClean(p.v)&&p.s!==3);
+  auDlg(`<h2>${edit?'사용자 이름 수정':'사용자 추가'}</h2><p>${edit?'이 사용자의 자산 파일명에 들어갈 이름입니다.':auEsc(p.name)+' · '+auTime(p.t)+(L.length>1?' 외 '+(L.length-1)+'장 선택됨':'')}</p><div class="uf"><input id="auNew" placeholder="사용자 이름" autocomplete="off" spellcheck="false" value="${auEsc(edit?edit.b:'')}">${edit?'':`
+<label><input type="radio" name="auM" value="none" ${ph?'':'checked'} ${p.k==='n'&&L.length===1?'disabled':''}> 이름 사진이 없음 — 이 사진부터 다음 사용자 앞까지 이 사람 자산으로 묶기</label>
+<label><input type="radio" name="auM" value="photo" ${ph?'checked':''} ${L.length>1?'disabled':''}> 지금 보는 사진이 이 사람의 이름 사진</label>`}</div><footer><button class="b" data-a="x">취소</button><button class="b pri" data-a="uok">${edit?'수정':'추가'}</button></footer>`);
+  auEl('auNew').focus(); auEl('auNew').select();
+}
+function auUserOk(){
+  const n=auClean(auEl('auNew').value), {edit,p,L}=AU.ud; if(!n){ toast('사용자 이름을 넣어주세요'); auEl('auNew').focus(); return; }
+  if(edit) edit.b=n;
+  else if(document.querySelector('[name=auM]:checked').value==='photo') Object.assign(p,{k:'n',v:n,s:1,h:'',u:1,kk:1,b:'',o:null,ed:0});
+  else { for(const q of L) if(q.k==='n'){ q.k='a'; q.kk=1; q.u=1; } p.b=n; p.o=null; for(const q of L) if(q!==p){ q.o=p; q.u=1; } }
+  AU.sel.clear(); auDlg(''); auRefresh(); auShow(AU.items.indexOf(p)); toast("'"+n+"' 사용자를 "+(edit?'수정':'추가')+'했습니다');
 }
 function auPhoto(){ const p=AU.items[AU.cur],b=auEl('auPh'); AU.zoom=1; if(p.big){ let g=b.querySelector('img'); if(!g){ b.innerHTML='<img alt="">'; g=b.firstChild; } g.style.transform=''; if(g.getAttribute('src')!==p.big) g.src=p.big; } else { b.textContent=p.s===3?'사진을 열지 못했습니다':'사진 여는 중...'; clearTimeout(AU.pt); AU.pt=setTimeout(()=>{ if(AU.items[AU.cur]===p&&!p.big&&!p.ld){ p.ld=1; auPicture(p).catch(()=>{}).finally(()=>{ p.ld=0; }); } },120); } }
 function auShow(i,keep){
-  const p=AU.items[i]; if(!p) return; AU.cur=i;
+  const p=AU.items[i]; if(!p) return; if(i!==AU.cur) auCommit(); AU.cur=i;
   const L=auEl('auList'),o=L.querySelector('.r.on'),r=L.querySelector('.r[data-i="'+i+'"]'); if(o) o.classList.remove('on'); if(r){ r.classList.add('on'); if(!keep) r.scrollIntoView({block:'nearest'}); }
-  auEl('auKind').value=p.k; const v=auEl('auVal'); if(v.value!==p.v) v.value=p.v; auInfo(); auPhoto();
+  auEl('auKind').value=p.k; const v=auEl('auVal'); if(v.value!==p.v) v.value=p.v; auOwnerSel(); auInfo(); auPhoto();
   if(!keep&&!auEl('auDlg').classList.contains('on')){ v.focus(); v.select(); }
 }
-function auMove(d){ const v=auShown(); if(!v.length) return; let j=d>0?v.find(i=>i>AU.cur):v.filter(i=>i<AU.cur).pop(); if(j!=null) auShow(j); }
+function auMarks(){ document.querySelectorAll('#auList .r').forEach(r=>r.classList.toggle('sel',AU.sel.has(AU.items[+r.dataset.i]))); auInfo(); }
+function auMove(d){ auCommit(); if(AU.sel.size){ AU.sel.clear(); auMarks(); } const v=auShown(),c=_auPos[AU.cur]; const j=d>0?v.find(i=>_auPos[i]>c):v.filter(i=>_auPos[i]<c).pop(); if(j!=null) auShow(j); }
 function auNext(){
-  const p=AU.items[AU.cur]; if(!p) return; const v=auShown(), n=v.find(i=>i>AU.cur);
+  const p=AU.items[AU.cur]; if(!p) return; auCommit(); const n=auShown().find(i=>_auPos[i]>_auPos[AU.cur]);
   if(p.s&&(auClean(p.v)||p.k==='x')){ p.s=1; p.h=''; p.u=1; } auRefresh();
   if(n!=null) auShow(n); else { auShow(AU.cur); toast('마지막 사진입니다'); }
 }
@@ -303,7 +390,7 @@ function auDlg(h){ const d=auEl('auDlg'); d.innerHTML=h?'<div class="dl">'+h+'</
 
 // ---------- 파일명 변경 ----------
 function auConfirm(){
-  auRefresh(); const P=_auP, dup=P.filter(q=>q.dup), ch=P.filter(q=>q.to!==q.p.name), chk=AU.items.filter(auNeeds).length, wait=AU.items.filter(p=>!p.s).length;
+  auCommit(); auRefresh(); const P=_auP, dup=P.filter(q=>q.dup), ch=P.filter(q=>q.to!==q.p.name), chk=AU.items.filter(auNeeds).length, wait=AU.items.filter(p=>!p.s).length;
   const tie=AU.items.filter((p,i)=>i&&Math.floor(p.t/1000)===Math.floor(AU.items[i-1].t/1000)).length;
   const note=[]; if(chk) note.push('확인하지 않은 사진 '+chk+'장'); if(wait) note.push('인식 전 사진 '+wait+'장'); if(tie) note.push('찍은 시각이 앞 사진과 같은 사진 '+tie+'장(탐색기에서 이 사진끼리는 순서가 바뀔 수 있음)');
   auDlg(`<h2>${dup.length?'파일명이 겹쳐 바꿀 수 없습니다':'이렇게 파일명을 바꿉니다'}</h2><p>${dup.length?`<span class="er">겹치는 사진 ${dup.length}장을 고친 뒤 다시 확정해 주세요.</span>`:`사진 ${ch.length}장 · 찍은 날짜순 그대로${note.length?' · <span class="wn">'+note.join(' · ')+'</span>':''}`}</p>
