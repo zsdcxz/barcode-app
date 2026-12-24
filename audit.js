@@ -267,14 +267,16 @@ async function auPicture(p){                                    // 화면에 열
 let _korWorker=null;
 function auKor(){ if(!_korWorker){ _korWorker=Tesseract.createWorker('kor',1); _korWorker.catch(()=>{ _korWorker=null; }); } return _korWorker; }
 // 자산 번호로 믿을 만한 모양: LG·삼성 모니터, 레노버, HP
-const auSerial=t=>/^K-?ONE\d{11}$/.test(t)||/^\d{3}[A-Z]{4}[A-Z0-9]{5}$/.test(t)||/^P[CF][A-Z0-9]{6}$/.test(t)||/^[0-9][A-Z]{2}\d{3}[A-Z0-9]{4}$/.test(t)||/^[A-Z0-9]{4}H[A-Z0-9]{3}\d{6}[A-Z]$/.test(t);
-const auDell=t=>/^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{7}$/.test(t)&&!/^(\d\d[A-Z]{2}\d|MEZ)/.test(t);
+const auSerial=t=>/^K-?ONE\d{11}$/.test(t)||/^798\d{9}$/.test(t)||/^\d{3}[A-Z]{4}[A-Z0-9]{5}$/.test(t)||/^P[CF][A-Z0-9]{6}$/.test(t)||/^[0-9][A-Z]{2}\d{3}[A-Z0-9]{4}$/.test(t)||/^[A-Z0-9]{4}H[A-Z0-9]{3}[0-9A-C]\d{5}[A-Z]$/.test(t);
+const auDell=t=>/^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{7}$/.test(t)&&!/^([2-4]\d[A-Z]{2}\d|MEZ)/.test(t)&&!/T45\dF/.test(t);   // 24MK4 같은 모니터 모델명 제외
 const auCode=v=>{ const l=String(v).match(/^1S[A-Z0-9]{10}([A-Z0-9]{8})$/); return l?l[1]:v; };   // 레노버 바코드: 1S+모델 10자리+일련번호 8자리
+// QR 주소: 신도 프린터는 주소 끝 12자리가 서비스 태그, 그 밖의 주소(전단지 등)는 자산 번호가 아님
+const auUrl=v=>{ v=String(v||'').trim(); if(!/^(https?:|www\.)/i.test(v)) return v; const m=/sindoh/i.test(v)&&v.match(/(\d{12})\D*$/); return m?m[1]:''; };
 async function auTurn(img,deg){ const W=img.naturalWidth,H=img.naturalHeight,s=deg%180!==0,c=document.createElement('canvas'); c.width=s?H:W; c.height=s?W:H; const x=c.getContext('2d'); x.translate(c.width/2,c.height/2); x.rotate(deg*Math.PI/180); x.drawImage(img,-W/2,-H/2); const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.93)); return {blob,img:await fileToImage(blob)}; }
 // only: 'n' 이름만, 'a' 일련번호만(종류를 직접 고른 사진을 다시 인식할 때)
 async function auRecognize(p,only){
   auAhead(p); const pic=p.pic; let got; try{ got=await pic; }finally{ p.pic=null; } if(p.rot) got=await auTurn(got.img,p.rot); const {blob,img}=got;
-  const codes=only==='n'?[]:[...new Set((await scanBarcode(blob,true)).map(x=>auCode(normalizeCodeValue(x.value))))].filter(v=>v.length>=5);
+  const codes=only==='n'?[]:[...new Set((await scanBarcode(blob,true)).map(x=>auUrl(x.value)).filter(Boolean).map(v=>auCode(normalizeCodeValue(v))))].filter(v=>v.length>=5);
   if(codes.length){ let g=codes.filter(auSerial); if(!g.length) g=codes.filter(auDell); const v=(g.length?g:codes)[0]; return {k:'a',v,s:g.length===1||codes.length===1?1:2,h:codes.length>1&&g.length!==1?'바코드가 여러 개입니다: '+codes.join(', '):''}; }
   const name=async()=>{ const r=await readName(img,await auKor()); return r.text?{k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}:null; };
   if(only!=='a'&&findPlateBand(img)) return await name()||{k:'n',v:'',s:3,h:'이름을 읽지 못했습니다'};
@@ -283,7 +285,7 @@ async function auRecognize(p,only){
   const eng=await getOcrWorker(), l=await readBarLabel(img,eng);
   if(l) return {k:'a',v:l.text,s:l.sure?1:2,h:l.sure?'':'글자로 읽은 값입니다'};
   if(!only&&isBlueScreen(img)){ const n=await name(); if(n) return n; }
-  const w=(await readTagLines(img,eng)).map(x=>x.text.replace(/^(SN|S\/N)/,'')).filter(t=>auSerial(t)||auDell(t));
+  const tag=x=>x.text.replace(/^(SN|S\/N)/,''), w=(await readTagLines(img,eng,x=>auSerial(tag(x))||auDell(tag(x))||x.conf===99&&/^[A-Z0-9]{7}$/.test(tag(x)))).map(tag);   // 99=델 빠른 서비스 코드와 맞아떨어진 값
   if(w.length) return {k:'a',v:w[0],s:2,h:'글자로 읽은 값입니다'};
   if(!only){ const n=await name(); if(n) return n; }
   return {k:'a',v:'',s:3,h:'읽지 못했습니다'};
