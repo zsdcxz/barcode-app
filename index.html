@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.7</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.8</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -420,7 +420,6 @@ textarea::placeholder{color:#444}
 
   <!-- ========== 3. 사진 OCR ========== -->
   <div class="page on" id="pg-ocr">
-    <button class="btn btn-full" id="auditOpenBtn" style="display:none;margin-bottom:12px" onclick="openAudit()">🗂 자산 실사모드 열기 (PC 전용)</button>
     <div class="ocr-upload" id="ocrUpload">
       <input type="file" id="ocrFileIn" accept="image/*" multiple onchange="addPhotos(event)">
       <div class="icon">🖼️</div>
@@ -1964,8 +1963,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v7.7';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v64';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v7.8';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v65';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -1982,16 +1981,6 @@ async function checkUpdate(){
 
 // ===== zbar-wasm 바코드/QR 디코딩 =====
 // 파일 -> 캔버스 ImageData(각도/배율) -> zbar 스캔. 첫 적중에서 반환.
-// ===== 자산 실사모드(PC 전용) — audit.js는 열 때만 받음 =====
-const isPcDevice=!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)&&!(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
-if(isPcDevice) document.getElementById('auditOpenBtn').style.display='block';
-let _auditLib=null;
-function openAudit(){
-  if(screen.width<1280||screen.height<720){ toast('화면이 1280×720 이상이어야 합니다'); return; }
-  if(!window.showDirectoryPicker){ toast('크롬이나 엣지에서 열어주세요'); return; }
-  if(!_auditLib) _auditLib=new Promise((ok,no)=>{ const e=document.createElement('script'); e.src='./audit.js?v='+BUILD_CACHE; e.onload=ok; e.onerror=()=>{ _auditLib=null; e.remove(); no(); }; document.head.appendChild(e); });
-  _auditLib.then(()=>auditStart()).catch(()=>toast('실사모드를 불러오지 못했습니다. 인터넷 연결을 확인하세요'));
-}
 function fileToImage(file){
   return new Promise((resolve,reject)=>{
     const url=URL.createObjectURL(file);
@@ -2195,8 +2184,7 @@ async function widerSerial(z,text,worker){
 }
 
 // 글자 줄만 골라 읽기. 바로 → 거꾸로 → 세로 순서로 시도하고, 확실한 태그가 나오면 즉시 끝냄
-// ok: 자산 번호로 볼 수 있는 값인지 가리는 함수(실사모드). 주면 그런 값이 나올 때까지 계속 찾음
-async function readTagLines(img,worker,ok){
+async function readTagLines(img,worker){
   let best=[];
   await worker.setParameters({tessedit_pageseg_mode:'7'});     // 한 줄 모드
   try{
@@ -2220,7 +2208,7 @@ async function readTagLines(img,worker,ok){
         o.got.push({text,conf});
         const r=pickTags(o.got); if(r.verified) return r.words;
       }
-      const r=pickTags(o.got); if(ok) r.words=r.words.filter(ok);
+      const r=pickTags(o.got);
       if(r.strong&&r.words.length) return r.words;
       if(r.words.length&&(!best.length||r.words[0].conf>best[0].conf)) best=r.words;
     }
