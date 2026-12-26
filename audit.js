@@ -160,18 +160,24 @@ const auEl=id=>document.getElementById(id);
 const auFold=s=>s.normalize('NFC').toLowerCase();
 const auClean=s=>String(s||'').normalize('NFC').replace(/[\\\/:*?"<>|\x00-\x1f]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
 
+const AU_RE='<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.500-3.600M13 2.500v3h-3"/></svg>', AU_ST='<svg aria-hidden="true" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>멈추기', AU_GO='<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3.500v9l7-4.500z"/></svg>이어서 인식';
 function auditStart(){
   if(!auEl('audit')){
     const st=document.createElement('style'); st.textContent=`
 #audit{position:fixed;inset:0;z-index:9000;background:#111;color:#e8e8e8;font:14px/1.4 'Malgun Gothic','Segoe UI',sans-serif;display:none;flex-direction:column;min-width:1000px;min-height:520px}
 #audit.on{display:flex}#audit *{box-sizing:border-box}#audit button,#audit input,#audit select{font:inherit;color:inherit;margin:0}#audit button{cursor:pointer}
 #audit .hd{height:48px;background:#0078d4;color:#fff;display:flex;align-items:center;gap:14px;padding:0 18px;flex:none}#audit .hd b{font-size:16px}#audit .hd span{font-size:13px;opacity:.9}
-#audit .hd button{margin-left:auto;background:rgba(0,0,0,.22);border:0;border-radius:6px;padding:6px 14px}
-#audit .pb{height:8px;border-radius:4px;background:#333;overflow:hidden}#audit .pb i{display:block;height:100%;width:0;background:#4aa8ff;transition:width .25s}#audit #auBar{position:absolute;left:0;right:0;bottom:-1px;height:5px;border-radius:0}#auBar.off{display:none}#auBar.stop i{background:#8a8a8a}@media (prefers-reduced-motion:reduce){#audit .pb i{transition:none}}
+#audit .hd button{margin-left:auto;background:rgba(0,0,0,.22);border:0;border-radius:8px;padding:6px 14px}#audit .hd button:hover{background:rgba(0,0,0,.36)}
+#audit .pb{height:8px;border-radius:4px;background:#333;overflow:hidden}#audit .pb i{display:block;height:100%;width:0;background:#4aa8ff;transition:width .25s}@media (prefers-reduced-motion:reduce){#audit .pb i{transition:none}}
 #audit .tb{position:relative;min-height:52px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #333;flex:none}
-#audit .f{background:none;border:1px solid #333;border-radius:16px;padding:4px 13px}#audit .f.on{background:#e8e8e8;color:#111}#audit .f.bad{border-color:#ff6b6b;color:#ff6b6b}#audit .f.bad.on{background:#ff6b6b;color:#111}
-#audit .b{background:#262626;border:1px solid #444;border-radius:6px;padding:7px 14px}#audit .b.pri{background:#0078d4;border-color:#0078d4;color:#fff;font-weight:700}#audit button:disabled{opacity:.45;cursor:default}
-#auProg{flex:1;color:#9a9a9a;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+#audit .f{height:36px;background:none;border:0;border-radius:8px;padding:0 12px;color:#b0b0b0}#audit .f:hover{background:#1f1f1f}#audit .f.on{background:#2a2a2a;color:#fff;font-weight:600}#audit .f.bad{color:#ff8080}#audit .f.bad.on{background:#4a2020;color:#ffb3b3}
+#audit .b{height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;background:#2a2a2a;border:0;border-radius:8px;padding:0 14px}#audit .b:hover{background:#363636}#audit .b svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}#audit .b kbd{margin-left:0}
+#audit .tb .b{height:36px;background:none;padding:0 11px;color:#d2d2d2}#audit .tb .b:hover{background:#2a2a2a}#audit .b.pri,#audit .tb .b.pri{background:#0b6cbf;color:#fff;font-weight:700;padding:0 16px}#audit .b.pri:hover,#audit .tb .b.pri:hover{background:#1580d8}#audit .b.pri kbd{opacity:.85}
+@media(max-width:1200px){#audit #auList{width:270px}#audit .ed label{display:none}#audit .sg button{padding:0 9px}}
+#auMap{padding:9px 18px 8px;border-bottom:1px solid #333;flex:none}#auBar{height:18px}#auBar canvas{display:block;width:100%;height:18px}#auBar.go canvas{cursor:pointer}
+#auLg{display:flex;gap:16px;margin-top:4px;font-size:13px;color:#b5b5b5;font-variant-numeric:tabular-nums;white-space:nowrap}#auLg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}#auLeft{margin-left:auto}
+#audit button:disabled{opacity:.45;cursor:default;pointer-events:none}
+#auProg{color:#f0f0f0;font-weight:700;overflow:hidden;text-overflow:ellipsis}
 #audit .bd{flex:1;min-height:0;display:flex}#auList{width:350px;flex:none;overflow:auto;border-right:1px solid #333}
 #audit .u{padding:9px 14px 7px;font-weight:700;display:flex;justify-content:space-between;background:#1b1b1b;position:sticky;top:0;z-index:1}#audit .u small{color:#9a9a9a;font-weight:400}
 #audit .r{display:flex;align-items:center;gap:10px;padding:5px 14px;height:50px;cursor:pointer;scroll-margin:40px 0 0}#audit .r:hover{background:#202020}#audit .r.on{background:#12395a}#audit .r.sel{box-shadow:inset 3px 0 #4aa8ff;background:#1a2c3b}#audit .r.on.sel{background:#12395a}#audit .drop{background:#1f4a2e!important}
@@ -179,10 +185,10 @@ function auditStart(){
 #audit .r i{width:52px;height:39px;border-radius:3px;background:#262626 center/cover;flex:none}#audit .r div{flex:1;min-width:0}#audit .r p{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#audit .r small{color:#9a9a9a}
 #audit .d{width:9px;height:9px;border-radius:50%;flex:none;background:#555}#audit .d.s1{background:#4cc38a}#audit .d.s2{background:#f0b429}#audit .d.s3{background:#ff6b6b}
 #audit .vw{flex:1;min-width:0;display:flex;flex-direction:column}#auPh{flex:1;min-height:0;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#9a9a9a}
-#auPv{flex:1;min-height:0;position:relative;display:flex}#auPh.z{cursor:grab}#auPh.z.g{cursor:grabbing}#auTool{position:absolute;right:12px;top:12px;display:flex;align-items:center;background:#1b1b1be6;border:1px solid #444;border-radius:8px;overflow:hidden}#auTool button{background:none;border:0;padding:8px 12px}#auTool button:hover{background:#333}#auTool button:focus-visible{outline-offset:-2px}#auTool i{width:1px;height:20px;background:#444}#auZm{min-width:48px;text-align:center;font-variant-numeric:tabular-nums;color:#bbb}
+#auPv{flex:1;min-height:0;position:relative;display:flex}#auPh.z{cursor:grab}#auPh.z.g{cursor:grabbing}#auTool{position:absolute;right:12px;top:12px;display:flex;align-items:center;background:#1b1b1be6;border-radius:8px;overflow:hidden}#auTool button{background:none;border:0;padding:8px 12px}#auTool button:hover{background:#333}#auTool button:focus-visible{outline-offset:-2px}#auTool i{width:1px;height:20px;background:#444}#auZm{min-width:48px;text-align:center;font-variant-numeric:tabular-nums;color:#bbb}
 #auPh img{user-select:none;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
 #audit .ed{padding:14px 20px 16px;border-top:1px solid #333;display:grid;gap:10px;flex:none}#audit .rw{display:flex;gap:10px;align-items:center;min-width:0}#auOwner{flex:1;min-width:0}#auVal{flex:1;min-width:0}
-#audit .sg{display:flex;flex:none;border:1px solid #444;border-radius:6px;overflow:hidden}#audit .sg button{background:#262626;border:0;border-right:1px solid #444;padding:9px 12px;white-space:nowrap}#audit .sg button:last-child{border-right:0}#audit .sg button.on{background:#e8e8e8;color:#111;font-weight:700}#audit .sg button:focus-visible{outline-offset:-2px}#audit kbd{font:12px 'Segoe UI',sans-serif;margin-left:7px;opacity:.65}
+#audit .sg{display:flex;flex:none;gap:2px;background:#0a0a0a;border-radius:10px;padding:3px}#audit .sg button{height:36px;background:none;border:0;border-radius:7px;padding:0 12px;color:#b8b8b8;white-space:nowrap}#audit .sg button:hover{background:#222}#audit .sg button.on{background:#3d3d3d;color:#fff;font-weight:600}#audit .sg button:focus-visible{outline-offset:-2px}#audit kbd{font:12px 'Segoe UI',sans-serif;margin-left:7px;opacity:.65}
 #auVal{background:#262626;border:1px solid #444;border-radius:5px;font-size:22px!important;padding:8px 12px;font-weight:700;width:100%}#auVal.s2{border-color:#f0b429}#auVal.s3{border-color:#ff6b6b}
 #audit select{background:#262626;border:1px solid #444;border-radius:5px;padding:11px 8px}#audit .ed p{grid-column:1/-1;margin:0;color:#9a9a9a;font-size:13px}#audit .ed p b{color:#e8e8e8;font-weight:400}#audit .wn{color:#f0b429!important}#audit .er{color:#ff6b6b!important}
 #audit input:focus,#audit button:focus-visible,#audit select:focus{outline:2px solid #4aa8ff;outline-offset:1px}
@@ -192,9 +198,10 @@ function auditStart(){
     document.head.appendChild(st);
     const d=document.createElement('div'); d.id='audit'; d.innerHTML=`
 <div class="hd"><b>자산 실사</b><span id="auSum"></span><button data-a="close">실사모드 닫기</button></div>
-<div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span id="auProg"></span><div class="pb off" id="auBar" role="progressbar" aria-label="진행률" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-<button class="b" data-a="stop" id="auStop">멈추기</button><button class="b" data-a="open">폴더 열기</button><button class="b" data-a="retry" id="auRetry">실패한 것만 다시 인식</button><button class="b pri" data-a="confirm" id="auOk">확정</button></div>
-<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPv"><div id="auPh"></div><div id="auTool"><button data-a="zout" title="축소" aria-label="축소">－</button><span id="auZm">100%</span><button data-a="zin" title="확대" aria-label="확대">＋</button><button data-a="fit">맞춤</button><i></i><button data-a="rl" title="왼쪽으로 90° 돌리기">↺ 왼쪽</button><button data-a="rr" title="오른쪽으로 90° 돌리기">↻ 오른쪽</button></div></div><div class="ed"><div class="rw"><div class="sg" id="auKind" role="group" aria-label="사진 종류"><button data-k="n">사용자 이름<kbd>F1</kbd></button><button data-k="a">자산 일련번호<kbd>F2</kbd></button><button data-k="x">파일명 바꾸지 않음<kbd>F3</kbd></button></div><label for="auOwner">사용자</label><select id="auOwner"></select><button class="b" data-a="uadd">＋ 사용자 추가</button></div><div class="rw"><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><button class="b" data-a="redo" id="auRedo">다시 인식<kbd>F5</kbd></button><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><p id="auInfo"></p></div></div></div>
+<div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span style="flex:1"></span>
+<button class="b" data-a="stop" id="auStop"></button><button class="b" data-a="open"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.5h4L7.500 6H14v7H2z"/></svg>폴더 열기</button><button class="b" data-a="retry" id="auRetry">${AU_RE}실패한 것만 다시 인식</button><button class="b pri" data-a="confirm" id="auOk"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8.500 3.200 3.200L13 5"/></svg>확정</button></div>
+<div id="auMap"><div id="auBar" role="progressbar" aria-label="진행률" aria-valuemin="0" aria-valuemax="100"><canvas></canvas></div><div id="auLg"><span id="auProg"></span><span><i style="background:#3da876"></i>읽음 <span id="auC1"></span></span><span><i style="background:#ffd166"></i>확인 필요 <span id="auC2"></span></span><span><i style="background:#c93f3f"></i>실패 <span id="auC3"></span></span><span id="auLeft"></span></div></div>
+<div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPv"><div id="auPh"></div><div id="auTool"><button data-a="zout" title="축소" aria-label="축소">－</button><span id="auZm">100%</span><button data-a="zin" title="확대" aria-label="확대">＋</button><button data-a="fit">맞춤</button><i></i><button data-a="rl" title="왼쪽으로 90° 돌리기">↺ 왼쪽</button><button data-a="rr" title="오른쪽으로 90° 돌리기">↻ 오른쪽</button></div></div><div class="ed"><div class="rw"><div class="sg" id="auKind" role="group" aria-label="사진 종류"><button data-k="n">사용자 이름<kbd>F1</kbd></button><button data-k="a">자산 일련번호<kbd>F2</kbd></button><button data-k="x">파일명 바꾸지 않음<kbd>F3</kbd></button></div><label for="auOwner">사용자</label><select id="auOwner"></select><button class="b" data-a="uadd"><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="6.500" cy="5.500" r="2.500"/><path d="M2 13c0-2.500 2-4 4.500-4S11 10.500 11 13M13 5v4M11 7h4"/></svg>사용자 추가</button></div><div class="rw"><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><button class="b" data-a="redo" id="auRedo">${AU_RE}다시 인식<kbd>F5</kbd></button><button class="b pri" data-a="next">확인하고 다음<kbd>Enter</kbd></button></div><p id="auInfo"></p></div></div></div>
 <div class="bd" id="auEmptyBox"><div id="auEmpty"><h2>실사 사진이 든 폴더를 여세요</h2><p>사진을 찍은 날짜순으로 세우고, 이름 사진 다음에 나오는 일련번호 사진을 그 사람의 자산으로 묶습니다. 확정을 누르기 전에는 사진 파일을 바꾸지 않습니다.</p><button class="b pri" data-a="open">폴더 열기</button></div></div>
 <div id="auDlg"></div>`;
     document.body.appendChild(d);
@@ -206,6 +213,10 @@ function auditStart(){
     A.addEventListener('dragover',e=>{ const t=e.target.closest('[data-g]'); if(!drag||!t||+t.dataset.g<0){ return; } e.preventDefault(); if(over!==t.dataset.g){ over=t.dataset.g; hot(over); } });
     A.addEventListener('drop',e=>{ const t=e.target.closest('[data-g]'); if(!drag||!t||+t.dataset.g<0) return; e.preventDefault(); const l=drag,u=AU.items[+t.dataset.g]; drag=over=null; hot(); auCommit(); auAssign(l,u); });
     A.addEventListener('dragend',()=>{ drag=over=null; hot(); });
+    const mp=auEl('auBar').firstChild, at=e=>{ const b=mp.getBoundingClientRect(); return AU.ld||!AU.items.length?-1:Math.max(0,Math.min(AU.items.length-1,Math.floor((e.clientX-b.left)/b.width*AU.items.length))); };
+    mp.addEventListener('click',e=>{ const i=at(e); if(i<0||AU.renaming) return; auCommit(); AU.sel.clear(); if(AU.flt!=='all'&&!auShown().includes(i)){ AU.flt='all'; } auRefresh(); auShow(i); });
+    mp.addEventListener('mousemove',e=>{ const p=AU.items[at(e)]; mp.title=p?(AU.items.indexOf(p)+1)+'번째 · '+(p.v||(p.s?'(비어 있음)':'인식 전')):''; });
+    new ResizeObserver(()=>auMap()).observe(mp);
     const ph=auEl('auPh'); let pan=null;
     ph.addEventListener('wheel',e=>{ if(!ph.querySelector('img')) return; e.preventDefault(); auZoom(e.deltaY<0?1.25:.8,e.clientX,e.clientY); },{passive:false});
     ph.addEventListener('pointerdown',e=>{ if(e.button||!ph.querySelector('img')) return; e.preventDefault(); if(AU.zoom>1){ pan=[e.clientX-AU.tx,e.clientY-AU.ty]; ph.setPointerCapture(e.pointerId); ph.classList.add('g'); } });
@@ -239,8 +250,8 @@ function auClick(e){
   const vw={zin:()=>auZoom(1.5),zout:()=>auZoom(1/1.5),fit:auFit,rl:()=>auRotate(-90),rr:()=>auRotate(90),redo:auRedo}[a]; if(vw){ vw(); auEl('auVal').focus(); return; }
   if(b.dataset.f){ AU.flt=b.dataset.f; auRefresh(); const v=auShown(); if(v.length&&!v.includes(AU.cur)) auShow(v[0]); }
   else if(a==='close'){ if(!AU.renaming) auEl('audit').classList.remove('on'); }
-  else if(a==='open') auOpen(); else if(a==='next') auNext(); else if(a==='stop') AU.stop=true;
-  else if(a==='retry'){ AU.items.forEach(p=>{ if(p.s===3&&!p.u){ p.s=0; p.h=''; } }); auRun(); }
+  else if(a==='open') auOpen(); else if(a==='next') auNext(); else if(a==='stop'){ if(AU.busy) AU.stop=true; else auRun(); }
+  else if(a==='retry'){ AU.items.forEach(p=>{ if(p.s===3&&!p.u){ p.s=0; p.h=''; } }); AU.halt=null; AU.part=AU.items.filter(p=>!p.s).length; auRun(); }
   else if(a==='confirm') auConfirm(); else if(a==='x') auDlg('');
   else if(a==='todup'){ auDlg(''); AU.flt='dup'; auRefresh(); const v=auShown(); if(v.length) auShow(v[0]); }
   else if(a==='uadd'){ auCommit(); auUserDlg(); } else if(a==='uok') auUserOk(); else if(a==='uedit') auUserDlg(AU.items[+b.closest('.u').dataset.g]);
@@ -255,12 +266,12 @@ async function auOpen(){
   await auLoad(dir);
 }
 async function auLoad(dir){
-  auEl('auProg').textContent='사진 목록을 읽는 중...';
+  auSay('사진 목록을 읽는 중...');
   const items=[],other=new Set();
   for await(const h of dir.values()){ if(h.kind==='file'&&AU_EXT.test(h.name)) items.push({hd:h,name:h.name}); else other.add(h.name); }
-  if(!items.length){ auBar(0,0); auEl('auProg').textContent=''; toast('이 폴더에는 사진이 없습니다'); return; }
+  if(!items.length){ auSay(AU.items.length?AU.said:''); toast('이 폴더에는 사진이 없습니다'); return; }
   let done=0; const q=items.slice();
-  await Promise.all(Array.from({length:8},async()=>{ let p; while(p=q.shift()){ try{ const f=await p.hd.getFile(); p.size=f.size; p.mt=f.lastModified; p.t=await auTaken(f)||f.lastModified; }catch(e){ p.t=0; p.gone=1; } if(++done%20===0){ auBar(done,items.length); auEl('auProg').textContent='날짜 확인 '+done+' / '+items.length+' ('+auPct(done,items.length)+'%)'; } } }));
+  await Promise.all(Array.from({length:8},async()=>{ let p; while(p=q.shift()){ try{ const f=await p.hd.getFile(); p.size=f.size; p.mt=f.lastModified; p.t=await auTaken(f)||f.lastModified; }catch(e){ p.t=0; p.gone=1; } if(++done%20===0){ AU.ld=[done,items.length]; auSay('날짜 확인 '+done+' / '+items.length+' ('+auPct(done,items.length)+'%)'); } } })); AU.ld=null;
   items.sort((a,b)=>a.t-b.t||a.name.localeCompare(b.name,'ko',{numeric:true}));
   for(const p of AU.items){ URL.revokeObjectURL(p.th); URL.revokeObjectURL(p.big); }
   let old={}; try{ old=JSON.parse(localStorage.getItem(AU_KEY)||'{}'); }catch(e){} AU.store=old;
@@ -343,28 +354,40 @@ async function auRedoOne(p){
   if(!r||!r.v){ if(!auClean(was)){ p.s=3; p.h=err||'읽지 못했습니다'; } return toast((err||'다시 읽지 못했습니다')+(auClean(was)?' · 원래 값은 그대로입니다':'')); }
   Object.assign(p,r,{u:1}); if(p.k==='n') p.o=null; toast(was===r.v?"같은 값입니다: '"+r.v+"'":(was?"'"+was+"' → ":'')+"'"+r.v+"'");
 }
-// 진행 막대: 끝난 수/전체. 전체를 안 주면 숨김
 const auPct=(n,t)=>t?Math.floor(Math.min(1,n/t)*100):0;
-function auBar(n,t,stop){ const b=auEl('auBar'); b.classList.toggle('off',!t); b.classList.toggle('stop',!!stop); b.setAttribute('aria-valuenow',auPct(n,t)); b.firstChild.style.width=(t?Math.min(1,n/t)*100:0)+'%'; }
+function auSay(t,left){ if(!AU.ld&&!/^사진 목록/.test(t)) AU.said=t; auEl('auProg').textContent=t; auEl('auLeft').textContent=left||''; auMap(); }
+// 진행 막대: 한 칸이 사진 한 장(날짜순). 초록=읽음, 노랑=확인 필요, 빨강=실패, 흰색=지금 읽는 사진, 아래 점=보고 있는 사진
+function auMap(){
+  const b=auEl('auBar'); if(!b) return; const c=b.firstChild,I=AU.items,N=I.length,ld=AU.ld,cnt=[0,0,0,0]; for(const p of I) cnt[p.s]++;
+  auEl('auMap').style.display=N||auEl('auProg').textContent?'':'none'; for(const k of [1,2,3]){ auEl('auC'+k).textContent=cnt[k]; auEl('auC'+k).parentNode.style.display=N&&!ld?'':'none'; }
+  b.classList.toggle('go',!!N&&!ld); b.setAttribute('aria-valuenow',ld?auPct(ld[0],ld[1]):auPct(N-cnt[0],N)); b.setAttribute('aria-valuetext',auEl('auProg').textContent+(N&&!ld?' · 읽음 '+cnt[1]+' · 확인 필요 '+cnt[2]+' · 실패 '+cnt[3]:''));
+  const d=window.devicePixelRatio||1,W=Math.round(c.clientWidth*d),H=Math.round(18*d),h=Math.round(14*d); if(!W) return; if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
+  const g=c.getContext('2d'); g.clearRect(0,0,W,H); g.fillStyle='#2f2f2f'; g.fillRect(0,0,W,h);
+  if(ld){ g.fillStyle='#4aa8ff'; g.fillRect(0,0,W*ld[0]/ld[1],h); return; } if(!N) return;
+  const x=i=>Math.round(i*W/N), box=(i,f,y,z,m)=>{ g.fillStyle=f; g.fillRect(Math.min(x(i),W-m),y,Math.max(m,x(i+1)-x(i)),z); };
+  for(const [k,f] of [[1,'#3da876'],[2,'#ffd166'],[3,'#c93f3f']]) I.forEach((p,i)=>{ if(p.s===k) box(i,f,0,h,1); });   // 실패를 맨 나중에 그려 장수가 많아도 묻히지 않게
+  if(AU.busy){ const i=I.findIndex(p=>!p.s); if(i>=0) box(i,'#fff',0,h,2*d); }
+  box(AU.cur,'#fff',H-Math.round(3*d),Math.round(3*d),4*d);
+}
 const auCnt=(n,t)=>{ auEl('auCnt').innerHTML=n+' / '+t+' ('+auPct(n,t)+'%) · 창을 닫지 마세요.<span class="pb" style="display:block;margin-top:12px"><i style="width:'+(t?n/t*100:0)+'%"></i></span>'; };
 async function auRun(only){
   if(AU.busy) return; AU.busy=true; AU.stop=false; const t0=Date.now(); let n=0;
   const todo=()=>AU.items.filter(p=>!p.s);
   try{
     // 멈췄다 이어서 하면 진행률도 이어감. 끝난 수는 남은 수로 셈(인식 중에 직접 입력한 사진도 끝난 것으로)
-    const now=todo().length, h=AU.halt, total=h&&h.items===AU.items&&h.left===now?h.total:now; if(!only) AU.halt=null; AU.tot=total;
+    const now=todo().length, h=AU.halt, total=h&&h.items===AU.items&&h.left===now?h.total:AU.part||AU.items.length; AU.part=0; if(!only) AU.halt=null; AU.tot=total;
     for(let p;!AU.stop;){
-      if(p=AU.redo.shift()){ auEl('auProg').textContent='다시 인식 중 · '+p.name; auButtons(); await auRedoOne(p); auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true); await new Promise(r=>setTimeout(r)); continue; }
+      if(p=AU.redo.shift()){ auSay('다시 인식 중 · '+p.name); auButtons(); await auRedoOne(p); auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true); await new Promise(r=>setTimeout(r)); continue; }
       if(only||!(p=AU.items.find(x=>!x.s))) break;
       const left=Math.round((Date.now()-t0)/Math.max(1,n)*todo().length/60000);
-      { const d=total-todo().length; auBar(d,total); auEl('auProg').textContent='인식 중 '+(d+1)+' / '+total+' ('+auPct(d,total)+'%)'+(n>4?' · 약 '+Math.max(1,left)+'분 남음':''); } auButtons();
+      { const d=total-todo().length; auSay('인식 중 '+(d+1)+' / '+total+' ('+auPct(d,total)+'%)',n>4?'약 '+Math.max(1,left)+'분 남음':''); } auButtons();
       auAhead(p); auAhead(AU.items.find(x=>!x.s&&x!==p));
       let r; try{ r=await auRecognize(p); }catch(e){ r={k:'a',v:'',s:3,h:!window.Tesseract?'글자 읽기 도구를 받지 못했습니다. 새로고침 후 다시 인식해 주세요':/변환기/.test(e.message||'')?'사진 변환기를 받지 못했습니다(인터넷 확인)':'사진을 열지 못했습니다'}; }
       if(!p.u) Object.assign(p,r); else if(!p.s) Object.assign(p,{v:r.v,s:r.s,h:r.h});                              // 인식 중에 직접 고친 값은 건드리지 않음
       n++; auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true);
       await new Promise(r=>setTimeout(r));
     }
-  }finally{ AU.busy=false; for(const p of AU.redo) p.rd=0; AU.redo=[]; { const l=todo().length, t=AU.halt?AU.halt.total:AU.tot; if((AU.stop||only)&&l){ AU.halt={items:AU.items,left:l,total:Math.max(t||l,l)}; const d=AU.halt.total-l; auBar(d,AU.halt.total,true); auEl('auProg').textContent='멈춤 · '+l+'장 남음 ('+auPct(d,AU.halt.total)+'%)'; } else { AU.halt=null; auBar(0,0); auEl('auProg').textContent=''; } } auRefresh(); auSave(true); }
+  }finally{ AU.busy=false; for(const p of AU.redo) p.rd=0; AU.redo=[]; { const l=todo().length, t=AU.halt?AU.halt.total:AU.tot; if((AU.stop||only)&&l){ AU.halt={items:AU.items,left:l,total:Math.max(t||l,l)}; const d=AU.halt.total-l; auSay('멈춤 · '+l+'장 남음 ('+auPct(d,AU.halt.total)+'%)'); } else { AU.halt=null; auSay('인식 끝 · 사진 '+AU.items.length+'장'); } } auRefresh(); auSave(true); }
 }
 
 // ---------- 새 이름·겹침 ----------
@@ -401,7 +424,7 @@ function auButtons(){
   const I=AU.items, c=I.filter(auNeeds).length, d=_auP.filter(q=>q.dup).length, f=I.filter(p=>p.s===3&&!p.u).length, q=s=>document.querySelector('#audit [data-f='+s+']');
   q('all').textContent='전체 '+I.length; q('chk').textContent='확인 필요 '+c; q('dup').textContent='이름 겹침 '+d; q('dup').style.display=d||AU.flt==='dup'?'':'none';
   document.querySelectorAll('#audit .f').forEach(b=>{ b.classList.toggle('on',b.dataset.f===AU.flt); b.disabled=!I.length; });
-  auEl('auStop').style.display=AU.busy?'':'none'; { const c=AU.items[AU.cur]; auEl('auRedo').disabled=!c||!!c.rd; } auEl('auRetry').disabled=AU.busy||!f; auEl('auOk').disabled=AU.busy||!I.length||!I.some(p=>p.s);
+  { const b=auEl('auStop'),w=AU.busy?AU_ST:AU_GO; b.style.display=AU.busy||I.some(p=>!p.s)?'':'none'; if(b.w!==w) b.innerHTML=b.w=w; } auMap(); { const c=AU.items[AU.cur]; auEl('auRedo').disabled=!c||!!c.rd; } auEl('auRetry').disabled=AU.busy||!f; auEl('auOk').disabled=AU.busy||!I.length||!I.some(p=>p.s);
   auEl('auSum').textContent=I.length?AU.dir.name+' · 사진 '+I.length+'장 · 사용자 '+I.filter(auIsUser).length+'명 · 자산 '+I.filter(p=>p.s&&p.k==='a').length+'대':'';
 }
 function auRefresh(){
@@ -429,7 +452,7 @@ function auSetKind(k){
 }
 function auInfo(){
   { const c=AU.items[AU.cur]; auEl('auRedo').disabled=!c||!!c.rd; }
-  auKindMark();
+  auKindMark(); auMap();
   const p=AU.items[AU.cur],q=_auP[AU.cur]; if(!p) return;
   auEl('auVal').className='s'+(q.dup?3:p.s); auEl('auVal').readOnly=p.k==='x'; auEl('auVal').style.opacity=p.k==='x'?.5:1;
   auEl('auInfo').innerHTML=(AU.sel.size?'<b>'+AU.sel.size+'장 선택됨</b> · ':'')+(AU.cur+1)+' / '+AU.items.length+' · '+auDate(p.t)+' '+auTime(p.t)+' · '+auEsc(p.name)+' → <b>'+auEsc(q.to)+'</b>'+(q.dup?' · <span class="er">같은 파일명이 또 있습니다. 값을 고치거나 \'파일명 바꾸지 않음\'을 고르세요</span>':(p.h||(q.why&&p.k!=='x'))?' · <span class="wn">'+auEsc(p.h||q.why)+'</span>':'');
