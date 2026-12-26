@@ -1,6 +1,6 @@
 // ===== 이름 읽기(명패·로그인 화면) =====
 const SURNAMES='김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉사부가복태목형피두감음빈동온호범좌팽승간상시갈단견당';
-function smallData(img,side){ const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,k=Math.min(1,side/Math.max(w,h)),c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k); const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(img,0,0,c.width,c.height); return {d:x.getImageData(0,0,c.width,c.height).data,W:c.width,H:c.height,k}; }
+function smallData(img,side,fine){ const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,k=Math.min(1,side/Math.max(w,h)),c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k); const x=c.getContext('2d',{willReadFrequently:true}); if(fine) x.imageSmoothingQuality='high'; x.drawImage(img,0,0,c.width,c.height); return {d:x.getImageData(0,0,c.width,c.height).data,W:c.width,H:c.height,k}; }
 // 명패 위쪽 파랑→초록 띠를 찾아 방향을 잡음
 function findPlateBand(img){
   const {d,W,H,k}=smallData(img,560), N=W*H, m=new Uint8Array(N);
@@ -111,6 +111,44 @@ async function readName(img,kor,dbg,plain){
   }
   const best=[...votes].sort((a,b)=>b[1].n-a[1].n||b[1].c-a[1].c);
   return {kind,text:best[0]?best[0][0]:'',n:best[0]?best[0][1].n:0,conf:best[0]?best[0][1].c:0,all:best.map(x=>x[0]+'×'+x[1].n)};
+}
+
+// 윈도우 시작 메뉴·잠금 화면의 사람 아이콘(동그란 머리 아래 어깨)을 찾음. 화면을 찍으면 생기는 물결무늬는 줄이고 뭉개서 없앰
+function findUserIcon(img){
+  let best=null;
+  for(const side of [900,1300]){
+    const S=smallData(img,side,true),{d,W,H,k}=S,N=W*H; let g=new Float32Array(N); for(let i=0;i<N;i++) g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+    for(let t=0;t<2;t++){ const o=new Float32Array(N); for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const p=y*W+x; o[p]=(g[p]*4+(g[p-1]+g[p+1]+g[p-W]+g[p+W])*2+g[p-W-1]+g[p-W+1]+g[p+W-1]+g[p+W+1])/16; } g=o; }
+    const I=new Float64Array((W+1)*(H+1)); for(let y=0;y<H;y++){ let s=0; for(let x=0;x<W;x++){ s+=g[y*W+x]; I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s; } }
+    for(const [pol,R] of [[1,side/36|0],[1,side/18|0],[-1,side/18|0],[-1,side/8|0]]) for(const T of [.07,.16,.3]){
+      const m=new Uint8Array(N); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1),y0=Math.max(0,y-R),y1=Math.min(H,y+R+1),a=(I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0])/((x1-x0)*(y1-y0)); if((a-g[y*W+x])*pol>Math.max(6,a*T)) m[y*W+x]=1; }
+      const seen=new Uint8Array(N),st=new Int32Array(N),C=[];
+      for(let s=0;s<N;s++){ if(!m[s]||seen[s]) continue; let n=0,c=0,x0=W,x1=0,y0=H,y1=0,sx=0,sy=0; st[n++]=s; seen[s]=1;
+        while(n){ const p=st[--n],x=p%W,y=p/W|0; c++; sx+=x; sy+=y; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; for(const q of [x?p-1:-1,x<W-1?p+1:-1,p-W,p+W]) if(q>=0&&q<N&&m[q]&&!seen[q]){ seen[q]=1; st[n++]=q; } }
+        const w=x1-x0+1,h=y1-y0+1; if(w<side*.009||w>side*(pol<0?.22:.12)||h<side*.007||h>side*(pol<0?.16:.09)||c<w*h*.6) continue; C.push({w,h,f:c/(w*h),cx:sx/c,cy:sy/c}); }
+      for(const a of C){ if(a.w/a.h>1.35||a.w/a.h<.74||a.f<.68||a.f>.9) continue;                                   // 머리
+        for(const b of C){ const dx=b.cx-a.cx,dy=b.cy-a.cy; if(b===a||dy<a.h*.65||dy>a.h*1.6||Math.abs(dx)>dy*.42||b.w<a.w*1.15||b.w>a.w*2.4||b.h<a.h*.45||b.h>a.h*1.35||b.w/b.h<1.25||b.f<.66) continue;   // 어깨
+          const e=Math.abs(b.w/a.w-1.65)+Math.abs(b.h/a.h-.8)+Math.abs(dy/a.h-1.15)*1.5+Math.abs(a.w/a.h-1)+Math.abs(a.f-.785)*2+Math.abs(dx/dy)*.7;
+          if(!best||e<best.e) best={e,pol,x:(a.cx+b.cx)/2/k,y:(a.cy+b.cy)/2/k,u:b.w/k,tilt:Math.atan2(-dx,dy)}; } }
+    }
+  }
+  return best&&best.e<.9?best:null;
+}
+// 아이콘 옆(시작 메뉴) 또는 아래(잠금 화면)의 이름 한 줄을 잘라 읽음
+async function readIconName(img,ic,kor,dbg){
+  const votes=new Map(),u=ic.u; await kor.setParameters({tessedit_pageseg_mode:'7'});
+  const cut=(below,H,blur,tilt)=>{                                   // 글자 줄 둘레를 바로 세워 잘라냄
+    const w=below?3.6*u:5.6*u,h=below?.95*u:1.5*u,K=H/(below?.36*u:.62*u),c=document.createElement('canvas'); c.width=Math.round(w*K); c.height=Math.round(h*K); const x=c.getContext('2d',{willReadFrequently:true});
+    x.fillStyle='#888'; x.fillRect(0,0,c.width,c.height); x.imageSmoothingQuality='high'; x.filter='blur('+blur+'px)'; if(below) x.translate(c.width/2,c.height/2); else x.translate(-1.15*u*K,c.height/2); x.scale(K,K); x.rotate(-tilt); x.translate(-ic.x,-ic.y); if(below) x.translate(Math.sin(tilt)*1.42*u,-Math.cos(tilt)*1.42*u); x.drawImage(img,0,0);
+    return c; };
+  const ink=c=>{ const x=c.getContext('2d'),D=x.getImageData(0,0,c.width,c.height),d=D.data,W=c.width,H=c.height,N=W*H,g=new Float32Array(N); for(let i=0;i<N;i++) g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11; const s=Float32Array.from(g).sort(),md=s[N>>1],lo=s[N*.01|0],hi=s[N*.99|0],inv=hi-md>md-lo; return {g,W,H,N,md,lo,hi,inv}; };
+  const slope=(c)=>{ const {g,W,H,N,md,lo,hi,inv}=ink(c),t=inv?md+(hi-md)*.5:md-(md-lo)*.5; let bs=0,bv=-1; for(let a=-.2;a<=.2001;a+=.02){ const P=new Float32Array(H*2); for(let y=0;y<H;y++) for(let x=W*.06|0;x<W;x++) if(inv?g[y*W+x]>t:g[y*W+x]<t) P[Math.max(0,Math.min(2*H-1,Math.round(y-a*(x-W/2)+H/2)))]++; let v=0; for(const p of P) v+=p*p; if(v>bv){ bv=v; bs=a; } } return bs; };
+  const norm=c=>{ const {g,W,H,N,md,lo,hi,inv}=ink(c),x=c.getContext('2d'),D=x.createImageData(W,H); const far=inv?hi:lo; for(let i=0;i<N;i++){ const v=Math.max(0,Math.min(255,255*(1-(g[i]-md)/(far-md)*1.15))); D.data[i*4]=D.data[i*4+1]=D.data[i*4+2]=v; D.data[i*4+3]=255; } x.putImageData(D,0,0); return c; };
+  for(const below of ic.pol<0?[true]:[false]){
+    for(const a of [ic.tilt,0]){ if([...votes.values()].some(v=>v.n>=3)) break; let t=a+slope(cut(below,40,2.5,a)); t+=slope(cut(below,40,2.5,t));
+      for(const [H,b] of [[40,1],[40,2],[52,1.5],[52,2.5],[32,1],[64,3]]){ const c=norm(cut(below,H,b,t)); if(dbg) dbg(c); const o=(await kor.recognize(c.toDataURL())).data,s=(o.text||'').replace(/[^가-힣]/g,'').replace(/^[롱룡]/,'홍'); if(s.length<2||s.length>4) continue; const v=votes.get(s)||{n:0,c:0}; v.n+=(s.length===3?1:.8)*(SURNAMES.includes(s[0])?1:.4); v.c=Math.max(v.c,o.confidence); votes.set(s,v); } }
+  }
+  const b=[...votes].sort((a,b)=>b[1].n-a[1].n||b[1].c-a[1].c); return {text:b[0]?b[0][0]:'',n:b[0]?b[0][1].n:0,all:b.map(x=>x[0]+'×'+x[1].n.toFixed(1))};
 }
 
 // ===== 자산 실사모드 화면 =====
@@ -281,6 +319,7 @@ async function auRecognize(p,only){
   if(codes.length){ let g=codes.filter(auSerial); if(!g.length) g=codes.filter(auDell); const v=(g.length?g:codes)[0]; return {k:'a',v,s:g.length===1||codes.length===1?1:2,h:codes.length>1&&g.length!==1?'바코드가 여러 개입니다: '+codes.join(', '):''}; }
   const name=async()=>{ const r=await readName(img,await auKor()); return r.text?{k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}:null; };
   if(only!=='a'&&findPlateBand(img)) return await name()||{k:'n',v:'',s:3,h:'이름을 읽지 못했습니다'};
+  const ic=only==='a'?null:findUserIcon(img); if(ic){ const r=await readIconName(img,ic,await auKor()); if(r.n>=(only?1.6:ic.e>.55?4.5:3)) return {k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}; }   // 시작 메뉴·잠금 화면
   const pp=only==='a'?null:findPlainPlate(img); if(pp){ const r=await readName(img,await auKor(),null,pp); if(r.n>=2) return {k:'n',v:r.text,s:2,h:'이름을 확인해 주세요'}; }
   if(only==='n') return await name()||{k:'n',v:'',s:3,h:'이름을 읽지 못했습니다'};
   const eng=await getOcrWorker(), l=await readBarLabel(img,eng);
