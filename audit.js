@@ -129,7 +129,8 @@ function auditStart(){
 #audit.on{display:flex}#audit *{box-sizing:border-box}#audit button,#audit input,#audit select{font:inherit;color:inherit;margin:0}#audit button{cursor:pointer}
 #audit .hd{height:48px;background:#0078d4;color:#fff;display:flex;align-items:center;gap:14px;padding:0 18px;flex:none}#audit .hd b{font-size:16px}#audit .hd span{font-size:13px;opacity:.9}
 #audit .hd button{margin-left:auto;background:rgba(0,0,0,.22);border:0;border-radius:6px;padding:6px 14px}
-#audit .tb{min-height:52px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #333;flex:none}
+#audit .pb{height:8px;border-radius:4px;background:#333;overflow:hidden}#audit .pb i{display:block;height:100%;width:0;background:#4aa8ff;transition:width .25s}#audit #auBar{position:absolute;left:0;right:0;bottom:-1px;height:5px;border-radius:0}#auBar.off{display:none}#auBar.stop i{background:#8a8a8a}@media (prefers-reduced-motion:reduce){#audit .pb i{transition:none}}
+#audit .tb{position:relative;min-height:52px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #333;flex:none}
 #audit .f{background:none;border:1px solid #333;border-radius:16px;padding:4px 13px}#audit .f.on{background:#e8e8e8;color:#111}#audit .f.bad{border-color:#ff6b6b;color:#ff6b6b}#audit .f.bad.on{background:#ff6b6b;color:#111}
 #audit .b{background:#262626;border:1px solid #444;border-radius:6px;padding:7px 14px}#audit .b.pri{background:#0078d4;border-color:#0078d4;color:#fff;font-weight:700}#audit button:disabled{opacity:.45;cursor:default}
 #auProg{flex:1;color:#9a9a9a;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
@@ -153,7 +154,7 @@ function auditStart(){
     document.head.appendChild(st);
     const d=document.createElement('div'); d.id='audit'; d.innerHTML=`
 <div class="hd"><b>자산 실사</b><span id="auSum"></span><button data-a="close">실사모드 닫기</button></div>
-<div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span id="auProg"></span>
+<div class="tb"><button class="f" data-f="all"></button><button class="f" data-f="chk"></button><button class="f bad" data-f="dup"></button><span id="auProg"></span><div class="pb off" id="auBar" role="progressbar" aria-label="진행률" aria-valuemin="0" aria-valuemax="100"><i></i></div>
 <button class="b" data-a="stop" id="auStop">멈추기</button><button class="b" data-a="open">폴더 열기</button><button class="b" data-a="retry" id="auRetry">실패한 것만 다시 인식</button><button class="b pri" data-a="confirm" id="auOk">확정</button></div>
 <div class="bd" id="auBody"><div id="auList"></div><div class="vw"><div id="auPv"><div id="auPh"></div><div id="auTool"><button data-a="zout" title="축소" aria-label="축소">－</button><span id="auZm">100%</span><button data-a="zin" title="확대" aria-label="확대">＋</button><button data-a="fit">맞춤</button><i></i><button data-a="rl" title="왼쪽으로 90° 돌리기">↺ 왼쪽</button><button data-a="rr" title="오른쪽으로 90° 돌리기">↻ 오른쪽</button></div></div><div class="ed"><div class="rw"><div class="sg" id="auKind" role="group" aria-label="사진 종류"><button data-k="n">사용자 이름<kbd>F1</kbd></button><button data-k="a">자산 일련번호<kbd>F2</kbd></button><button data-k="x">파일명 바꾸지 않음<kbd>F3</kbd></button></div><label for="auOwner">사용자</label><select id="auOwner"></select><button class="b" data-a="uadd">＋ 사용자 추가</button></div><div class="rw"><input id="auVal" aria-label="인식된 값" autocomplete="off" spellcheck="false"><button class="b" data-a="redo" id="auRedo">다시 인식<kbd>F5</kbd></button><button class="b pri" data-a="next">확인하고 다음 ↵</button></div><p id="auInfo"></p></div></div></div>
 <div class="bd" id="auEmptyBox"><div id="auEmpty"><h2>실사 사진이 든 폴더를 여세요</h2><p>사진을 찍은 날짜순으로 세우고, 이름 사진 다음에 나오는 일련번호 사진을 그 사람의 자산으로 묶습니다. 확정을 누르기 전에는 사진 파일을 바꾸지 않습니다.</p><button class="b pri" data-a="open">폴더 열기</button></div></div>
@@ -219,9 +220,9 @@ async function auLoad(dir){
   auEl('auProg').textContent='사진 목록을 읽는 중...';
   const items=[],other=new Set();
   for await(const h of dir.values()){ if(h.kind==='file'&&AU_EXT.test(h.name)) items.push({hd:h,name:h.name}); else other.add(h.name); }
-  if(!items.length){ auEl('auProg').textContent=''; toast('이 폴더에는 사진이 없습니다'); return; }
+  if(!items.length){ auBar(0,0); auEl('auProg').textContent=''; toast('이 폴더에는 사진이 없습니다'); return; }
   let done=0; const q=items.slice();
-  await Promise.all(Array.from({length:8},async()=>{ let p; while(p=q.shift()){ try{ const f=await p.hd.getFile(); p.size=f.size; p.mt=f.lastModified; p.t=await auTaken(f)||f.lastModified; }catch(e){ p.t=0; p.gone=1; } if(++done%20===0) auEl('auProg').textContent='날짜 확인 '+done+' / '+items.length; } }));
+  await Promise.all(Array.from({length:8},async()=>{ let p; while(p=q.shift()){ try{ const f=await p.hd.getFile(); p.size=f.size; p.mt=f.lastModified; p.t=await auTaken(f)||f.lastModified; }catch(e){ p.t=0; p.gone=1; } if(++done%20===0){ auBar(done,items.length); auEl('auProg').textContent='날짜 확인 '+done+' / '+items.length+' ('+auPct(done,items.length)+'%)'; } } }));
   items.sort((a,b)=>a.t-b.t||a.name.localeCompare(b.name,'ko',{numeric:true}));
   for(const p of AU.items){ URL.revokeObjectURL(p.th); URL.revokeObjectURL(p.big); }
   let old={}; try{ old=JSON.parse(localStorage.getItem(AU_KEY)||'{}'); }catch(e){} AU.store=old;
@@ -303,23 +304,28 @@ async function auRedoOne(p){
   if(!r||!r.v){ if(!auClean(was)){ p.s=3; p.h=err||'읽지 못했습니다'; } return toast((err||'다시 읽지 못했습니다')+(auClean(was)?' · 원래 값은 그대로입니다':'')); }
   Object.assign(p,r,{u:1}); if(p.k==='n') p.o=null; toast(was===r.v?"같은 값입니다: '"+r.v+"'":(was?"'"+was+"' → ":'')+"'"+r.v+"'");
 }
+// 진행 막대: 끝난 수/전체. 전체를 안 주면 숨김
+const auPct=(n,t)=>t?Math.floor(Math.min(1,n/t)*100):0;
+function auBar(n,t,stop){ const b=auEl('auBar'); b.classList.toggle('off',!t); b.classList.toggle('stop',!!stop); b.setAttribute('aria-valuenow',auPct(n,t)); b.firstChild.style.width=(t?Math.min(1,n/t)*100:0)+'%'; }
+const auCnt=(n,t)=>{ auEl('auCnt').innerHTML=n+' / '+t+' ('+auPct(n,t)+'%) · 창을 닫지 마세요.<span class="pb" style="display:block;margin-top:12px"><i style="width:'+(t?n/t*100:0)+'%"></i></span>'; };
 async function auRun(only){
   if(AU.busy) return; AU.busy=true; AU.stop=false; const t0=Date.now(); let n=0;
   const todo=()=>AU.items.filter(p=>!p.s);
   try{
-    const total=todo().length;
+    // 멈췄다 이어서 하면 진행률도 이어감. 끝난 수는 남은 수로 셈(인식 중에 직접 입력한 사진도 끝난 것으로)
+    const now=todo().length, h=AU.halt, total=h&&h.items===AU.items&&h.left===now?h.total:now; if(!only) AU.halt=null; AU.tot=total;
     for(let p;!AU.stop;){
       if(p=AU.redo.shift()){ auEl('auProg').textContent='다시 인식 중 · '+p.name; auButtons(); await auRedoOne(p); auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true); await new Promise(r=>setTimeout(r)); continue; }
       if(only||!(p=AU.items.find(x=>!x.s))) break;
-      const left=Math.round((Date.now()-t0)/Math.max(1,n)*(total-n)/60000);
-      auEl('auProg').textContent='인식 중 '+(n+1)+' / '+total+(n>4?' · 약 '+Math.max(1,left)+'분 남음':''); auButtons();
+      const left=Math.round((Date.now()-t0)/Math.max(1,n)*todo().length/60000);
+      { const d=total-todo().length; auBar(d,total); auEl('auProg').textContent='인식 중 '+(d+1)+' / '+total+' ('+auPct(d,total)+'%)'+(n>4?' · 약 '+Math.max(1,left)+'분 남음':''); } auButtons();
       auAhead(p); auAhead(AU.items.find(x=>!x.s&&x!==p));
       let r; try{ r=await auRecognize(p); }catch(e){ r={k:'a',v:'',s:3,h:!window.Tesseract?'글자 읽기 도구를 받지 못했습니다. 새로고침 후 다시 인식해 주세요':/변환기/.test(e.message||'')?'사진 변환기를 받지 못했습니다(인터넷 확인)':'사진을 열지 못했습니다'}; }
       if(!p.u) Object.assign(p,r); else if(!p.s) Object.assign(p,{v:r.v,s:r.s,h:r.h});                              // 인식 중에 직접 고친 값은 건드리지 않음
       n++; auRefresh(); if(AU.items[AU.cur]===p) auShow(AU.cur,true);
       await new Promise(r=>setTimeout(r));
     }
-  }finally{ AU.busy=false; for(const p of AU.redo) p.rd=0; AU.redo=[]; auEl('auProg').textContent=(AU.stop||only)&&todo().length?'멈춤 · '+todo().length+'장 남음':''; auRefresh(); auSave(true); }
+  }finally{ AU.busy=false; for(const p of AU.redo) p.rd=0; AU.redo=[]; { const l=todo().length, t=AU.halt?AU.halt.total:AU.tot; if((AU.stop||only)&&l){ AU.halt={items:AU.items,left:l,total:Math.max(t||l,l)}; const d=AU.halt.total-l; auBar(d,AU.halt.total,true); auEl('auProg').textContent='멈춤 · '+l+'장 남음 ('+auPct(d,AU.halt.total)+'%)'; } else { AU.halt=null; auBar(0,0); auEl('auProg').textContent=''; } } auRefresh(); auSave(true); }
 }
 
 // ---------- 새 이름·겹침 ----------
@@ -489,7 +495,7 @@ async function auRename(){
     await w.write('\ufeff'+['순서,사용자,일련번호,찍은 시각,바꾸기 전,바꾼 뒤'].concat(P.map((q,i)=>[i+1,c(q.own),c(q.p.k==='a'?auClean(q.p.v):''),c(new Date(q.p.t).toLocaleString('ko-KR')),c(q.p.name),c(q.to)].join(','))).join('\r\n')); await w.close();
     AU.other.add(log);
     auDlg('<h2>파일명을 바꾸는 중입니다</h2><p id="auCnt" style="padding-bottom:20px">창을 닫지 마세요.</p>');
-    const r=await auMoveAll(ops,n=>{ auEl('auCnt').textContent=n+' / '+ops.length+' · 창을 닫지 마세요.'; });
+    const r=await auMoveAll(ops,n=>auCnt(n,ops.length));
     auApply(r.touched); AU.ops=r.touched.map(o=>({p:o.p,from:o.now,now:o.now,to:o.from}));
     auDlg(`<h2>${r.err?'중간에 멈췄습니다':'파일명 '+r.done.length+'개를 바꿨습니다'}</h2><p>${r.err?'<span class="er">'+auEsc(r.err.message)+'</span><br>'+r.done.length+'개는 바꿨고 '+(ops.length-r.done.length)+'개는 남았습니다.':'찍은 날짜와 수정한 날짜가 그대로인 것을 파일마다 확인했습니다. 날짜순 정렬 순서도 같습니다.'}<br>바꾼 기록은 같은 폴더의 ${auEsc(log)} 에 있습니다.</p><footer><button class="b" data-a="undo" ${AU.ops.length?'':'disabled'}>원래 이름으로 되돌리기</button><button class="b pri" data-a="x">닫기</button></footer>`);
   }catch(e){ auDlg('<h2>파일명을 바꾸지 못했습니다</h2><p>'+auEsc(e.message)+'</p><footer><span></span><button class="b pri" data-a="x">닫기</button></footer>'); }
@@ -499,7 +505,7 @@ function auApply(l){ for(const o of l) if(o.p){ o.p.name=o.now; o.p.hd=o.hd; } e
 async function auUndo(){
   if(AU.renaming||!AU.ops) return; AU.renaming=true;
   try{ const n=AU.ops.length; auDlg('<h2>원래 이름으로 되돌리는 중입니다</h2><p id="auCnt" style="padding-bottom:20px"></p>');
-    const r=await auMoveAll(AU.ops,k=>{ auEl('auCnt').textContent=k+' / '+n; }); auApply(r.touched); AU.ops=r.err?AU.ops.filter(o=>o.now!==o.to):null;
+    const r=await auMoveAll(AU.ops,k=>auCnt(k,n)); auApply(r.touched); AU.ops=r.err?AU.ops.filter(o=>o.now!==o.to):null;
     auDlg(`<h2>${r.err?'일부를 되돌리지 못했습니다':'원래 이름으로 되돌렸습니다'}</h2><p>${r.err?auEsc(r.err.message):r.done.length+'개 파일'}</p><footer><span></span><button class="b pri" data-a="x">닫기</button></footer>`);
   }finally{ AU.renaming=false; }
 }
