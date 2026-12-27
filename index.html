@@ -297,7 +297,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.8</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.9</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -431,10 +431,10 @@ textarea::placeholder{color:#444}
     <div class="ocr-toggle">
       <div class="ot-text">
         <div class="ot-title">글자 OCR 사용</div>
-        <div class="ot-sub">바코드가 없을 때 글자(서비스태그)도 읽습니다</div>
+        <div class="ot-sub">바코드가 없을 때 글자(일련번호)도 읽습니다. 처음 켤 때 한 번 약 30MB를 받습니다</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked; if(this.checked) getOcrWorker().catch(()=>{})">
+        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked; if(this.checked) ocrPrepare()">
         <span class="slider"></span>
       </label>
     </div>
@@ -1466,6 +1466,11 @@ async function runBatchItems(prog,bar,txt){
 
       // 2차: (글자 OCR ON일 때만) 바코드 미감지 시 OCR (0°/180° 시도)
       if(!bcDetected && ocrUseText){
+        const say=txt.textContent; ocrOnLoad=p=>{ txt.textContent=p<1?'글자 인식 준비 중(처음 한 번) '+Math.round(p*100)+'%':say; };
+        item.status='글자 읽는 중...';renderQueue();
+        const srcImg=await fileToImage(item.file), neo=await readSerial(srcImg); ocrOnLoad=null; txt.textContent=say;
+        let words=neo?neo.words:[];
+        if(!neo){
         ocrOnProgress=p=>{ bar.style.width=((i+p)/ocrFiles.length*100)+'%'; };
         const worker=await getOcrWorker();
 
@@ -1484,9 +1489,8 @@ async function runBatchItems(prog,bar,txt){
         };
 
         // 0패스: 글자 줄만 찾아 읽기(배경 무늬에 안 속고 1초 안팎). 태그가 나오면 여기서 끝
-        item.status='글자 읽는 중...';renderQueue();
-        const srcImg=await fileToImage(item.file), lab=await readBarLabel(srcImg,worker).catch(()=>null);
-        let words=lab&&lab.n>=2?[{text:lab.text,conf:lab.sure?95:70,tagLike:true}]:await readTagLines(srcImg,worker);
+        const lab=await readBarLabel(srcImg,worker).catch(()=>null);
+        words=lab&&lab.n>=2?[{text:lab.text,conf:lab.sure?95:70,tagLike:true}]:await readTagLines(srcImg,worker);
 
         // 줄 찾기로 안 되면 기존 전체 인식(음각 글씨 등)
         if(!words.length){
@@ -1518,10 +1522,11 @@ async function runBatchItems(prog,bar,txt){
           words=parseWords(data2);
         }
         }
+        }
 
         // Dell 보정: Express Service Code(순수 숫자)는 Service Tag를 10진수로 표현한 값.
         // 36진수로 역변환하면 정확한 Service Tag가 나옴 → OCR의 8↔B,5↔S 혼동을 우회.
-        for(const w of [...words]){
+        for(const w of neo?[]:[...words]){                        // 새 인식은 'Express Service Code'라고 적힌 것만 스스로 바꿈
           if(/^\d{9,12}$/.test(w.text)){
             const tag=expressToServiceTag(w.text);
             if(tag) words.unshift({text:tag,conf:99,derived:true,tagLike:true});
@@ -1963,8 +1968,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v7.8';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v65';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v7.9';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v66';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2216,7 +2221,40 @@ async function readTagLines(img,worker){
   return best;
 }
 
-// OCR 엔진은 한 번만 띄워 계속 사용(사진마다 새로 띄우면 매번 1초 이상 낭비)
+// ===== 새 글자 인식(PaddleOCR, ocr/worker.js) =====
+// 못 쓰는 기기(오래된 브라우저, 메모리 부족, 파일을 못 받음)에서는 null → 아래 Tesseract 방식으로 읽음
+let _pw=null, _pwN=0, _pwAsk=new Map(), _pwBad=false, ocrOnLoad=null;
+const ocrStrike=n=>{ try{ if(n===undefined) return +localStorage.getItem('ocrStrike')||0; localStorage.setItem('ocrStrike',n); }catch(e){} return 0; };   // 읽다가 앱이 꺼진 횟수
+addEventListener('pagehide',()=>{ if(_pwAsk.size) ocrStrike(Math.max(0,ocrStrike()-1)); });     // 사용자가 닫은 것은 세지 않음
+function ocrStop(){ if(_pw) _pw.terminate(); _pw=null; const L=[..._pwAsk.values()]; _pwAsk.clear(); L.forEach(f=>f({err:'stop'})); }
+function ocrAsk(msg,move){
+  if(_pwBad||!window.Worker||ocrStrike()>=2) return Promise.resolve(null);
+  if(!_pw){
+    try{ _pw=new Worker('ocr/worker.js?v='+APP_VER,{type:'module'}); }catch(e){ _pwBad=true; return Promise.resolve(null); }
+    _pw.onmessage=e=>{ const d=e.data; if(d.load!==undefined){ if(ocrOnLoad) ocrOnLoad(d.load); for(const f of _pwAsk.values()) f.alive(); return; } const f=_pwAsk.get(d.id); if(f){ _pwAsk.delete(d.id); f(d); } };
+    _pw.onerror=()=>{ _pwBad=true; ocrStop(); };
+  }
+  return new Promise(res=>{
+    const id=++_pwN; let t; const f=d=>{ clearTimeout(t); res(d.err?null:d.r); };
+    f.alive=()=>{ clearTimeout(t); t=setTimeout(()=>{ _pwBad=true; ocrStop(); },120000); };       // 2분 동안 답이 없으면 포기
+    _pwAsk.set(id,f); f.alive(); _pw.postMessage({...msg,id},move||[]);
+  });
+}
+async function ocrPrepare(){
+  let said=0; ocrOnLoad=p=>{ if(p-said>=.25&&p<1){ said=p; toast('글자 인식 준비 중 '+Math.round(p*100)+'%'); } };
+  const ok=await ocrAsk({}); if(said&&ok) toast('글자 인식 준비가 끝났습니다'); if(!ok) getOcrWorker().catch(()=>{});
+}
+async function readSerial(img){                                  // → {words} 또는 null(새 인식을 못 씀)
+  const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height, k=Math.min(1,3200/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
+  const x=c.getContext('2d',{willReadFrequently:true}); x.imageSmoothingQuality='high'; x.drawImage(img,0,0,c.width,c.height); const d=x.getImageData(0,0,c.width,c.height), W=c.width, H=c.height; c.width=c.height=0;
+  if(!await ocrAsk({})) return null; const n=ocrStrike(); ocrStrike(n+1);
+  const r=await ocrAsk({d:d.data.buffer,w:W,h:H},[d.data.buffer]); ocrStrike(r?0:n); if(!r) return null;
+  const words=r.value?[{text:r.value,conf:Math.round(r.score*100),tagLike:true}]:r.extra.map(t=>({text:t,conf:90,tagLike:true}));
+  if(!words.length) for(const e of r.express){ const t=expressToServiceTag(e); if(t) words.push({text:t,conf:99,derived:true,tagLike:true}); }
+  return {words};
+}
+
+// 예전 방식(Tesseract). 엔진은 한 번만 띄워 계속 사용(사진마다 새로 띄우면 매번 1초 이상 낭비)
 let _ocrWorker=null, ocrOnProgress=null;
 function getOcrWorker(){
   if(!_ocrWorker){

@@ -1,4 +1,5 @@
-const CACHE = 'barcode-v65';
+const CACHE = 'barcode-v66';
+const OCR = 'ocr-1';   // 글자 인식 파일(약 30MB). 앱을 업데이트해도 다시 받지 않게 따로 둠. ocr/worker.js의 STORE와 같게
 
 // 앱 핵심(로컬) — 반드시 캐시. 이 중 하나라도 실패하면 install 실패하므로 로컬만 둠.
 const CORE = [
@@ -27,7 +28,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const ks = await caches.keys();
-    await Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await Promise.all(ks.filter(k => k !== CACHE && k !== OCR).map(k => caches.delete(k)));
     await self.clients.claim();           // 열려있는 페이지 즉시 인계
   })());
 });
@@ -45,6 +46,9 @@ function isHTML(req) {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+
+  // 글자 인식 파일: 큰 파일은 ocr/worker.js가 직접 저장하므로 끼어들지 않음. 스크립트는 주소에 붙은 버전으로 구분
+  if (/\/ocr\/[^/]+\.(onnx|wasm|txt)$/.test(new URL(req.url).pathname)) return;
 
   // HTML(앱 본체): 네트워크 우선 → 항상 최신. 오프라인이면 캐시 폴백.
   if (isHTML(req)) {

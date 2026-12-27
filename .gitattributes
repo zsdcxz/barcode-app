@@ -1,0 +1,4 @@
+*.onnx binary
+*.wasm binary
+ocr/chars.txt -text
+ocr/ort.js -text
