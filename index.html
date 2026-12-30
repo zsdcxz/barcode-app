@@ -229,7 +229,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#111;color:#e0e0
   background:#252525;border:1px solid #444;border-radius:8px;cursor:pointer;
   font-family:Consolas,monospace;font-size:14px;color:#ddd;transition:.2s}
 .chip:active,.chip.sel{border-color:#0078d4;background:rgba(0,120,212,.15);color:#fff}
-.chip .c{font-size:9px;color:#555;background:#1a1a1a;padding:1px 5px;border-radius:3px}
+.chip-list .chip{max-width:100%;padding:6px 9px}.chip .v{min-width:0;overflow-wrap:anywhere}.chip .c{white-space:nowrap;flex-shrink:0;font-size:9px;color:#555;background:#1a1a1a;padding:1px 3px;border-radius:3px}
 
 /* 진행 */
 .prog{width:100%;height:5px;background:#282828;border-radius:3px;overflow:hidden;margin:10px 0}
@@ -318,7 +318,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v8.0</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v8.1</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -1357,10 +1357,10 @@ function renderQueue(){
     if(item.words.length){
       wordsHtml='<div class="chip-list">'+item.words.map(w=>{
         const hi=w.isBc||w.derived||w.man;
-        const icon=w.isBc?'📊 ':(w.derived?'🔑 ':'');
+        const icon=w.isBc?'<span>📊</span>':(w.derived?'<span>🔑</span>':'');
         const label=w.isBc?'바코드':(w.derived?'코드변환':w.man?'직접 확인':w.conf+'%');
-        return '<span class="chip'+(hi?' sel':'')+'" onclick="pickWord(\''+w.text+'\')">'+icon+w.text+
-          ' <span class="c">'+label+'</span></span>';
+        return '<span class="chip'+(hi?' sel':'')+'" onclick="pickWord(\''+w.text+'\')">'+icon+'<span class="v">'+w.text+'</span>'+
+          '<span class="c">'+label+'</span></span>';
       }).join('')+'</div>';
     }
     div.innerHTML=
@@ -1479,12 +1479,9 @@ async function runBatchItems(prog,bar,txt){
       try{
         const symbols=await scanBarcode(item.file,ocrUseText);
         if(symbols.length){
-          item.words=symbols.map(s=>({
-            text:normalizeCodeValue(s.value),
-            conf:100,isBc:true,bcType:s.type
-          })).filter(w=>w.text.length>=2);
+          const got=pickCodes(symbols); item.words=got.list.map(s=>({text:s.text,conf:100,isBc:true,bcType:s.type}));
           if(item.words.length){
-            item.status='바코드/QR 인식 완료 ('+item.words.length+'개)';
+            item.status='바코드/QR 인식 완료 ('+item.words.length+'개'+(got.cut?' · 다른 코드 '+got.cut+'개 뺌':'')+')';
             bcDetected=true;
           }
         }
@@ -1583,12 +1580,9 @@ async function runBatchItems(prog,bar,txt){
             if(doc&&doc.canvas) symbols=await scanBarcodeImg(doc.canvas);
           }
           if(symbols.length){
-            item.words=symbols.map(s=>({
-              text:normalizeCodeValue(s.value),
-              conf:100,isBc:true,bcType:s.type
-            })).filter(w=>w.text.length>=2);
+            const got=pickCodes(symbols); item.words=got.list.map(s=>({text:s.text,conf:100,isBc:true,bcType:s.type}));
             if(item.words.length){
-              item.status='보정 후 인식 완료 ('+item.words.length+'개)';
+              item.status='보정 후 인식 완료 ('+item.words.length+'개'+(got.cut?' · 다른 코드 '+got.cut+'개 뺌':'')+')';
               bcDetected=true; item.failed=false;
             }
           }
@@ -1824,7 +1818,7 @@ function dePad(c){
 // 바코드 먼저, 없으면 글자. → {list:[값…], bar} (못 읽으면 list가 비어 있음)
 async function deRead(c,flat){
   let r=await scanMatrix(c,2000)||[]; if(!r.length) r=await scanBarRegions(c).catch(()=>[]); if(!r.length) r=flat?await scanWarpedBoth(c):await scanDeskew(c);
-  const bar=[...new Set(r.map(x=>normalizeCodeValue(x.value)).filter(v=>v.length>=2))]; if(bar.length) return {list:bar,bar:true};
+  const bar=pickCodes(r).list.map(x=>x.text); if(bar.length) return {list:bar,bar:true};
   const st=deState, say=t=>{ if(deState===st) deEl('deBusyText').textContent=t; }; say('글자 읽는 중...');
   ocrOnLoad=p=>say(p<1?'글자 인식 준비 중(처음 한 번 약 30MB) '+Math.round(p*100)+'%':'글자 읽는 중...'); let o; const p=dePad(c); try{ o=await readSerial(p,true); }finally{ ocrOnLoad=null; }
   if(!o){                                                                   // 새 인식을 못 쓰는 기기
@@ -1919,8 +1913,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v8.0';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v67';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v8.1';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v68';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2268,6 +2262,26 @@ function extractTag(v){ return extractDellTag(v)||extractHpSerial(v); }
 // 인식값 → 칩/바코드용 값(영숫자·하이픈만, 대문자). Dell QR URL은 서비스태그로 변환.
 function normalizeCodeValue(v){
   return extractTag(v) || String(v||'').replace(/[^A-Za-z0-9\-]/g,'').toUpperCase();
+}
+// 레노버: QR 주소(…/qrcode?sn=일련번호)와 1S+모델 10자리+일련번호 8자리 바코드에서 일련번호만 꺼냄
+function photoCode(v){
+  const u=/lenovo\.com\/.*[?&]sn=([A-Z0-9]{8})(?![A-Z0-9])/i.exec(String(v||'')); if(u) return u[1].toUpperCase();
+  const t=normalizeCodeValue(v), m=/^1S[A-Z0-9]{10}([A-Z0-9]{8})$/.exec(t); return m?m[1]:t;
+}
+// 제조사별 일련번호 모양: 조립 PC, 신도, 노트북, 레노버, HP, 삼성
+const knownSerial=t=>/^K-?ONE\d{11}$/.test(t)||/^798\d{9}$/.test(t)||/^\d{3}[A-Z]{4}[A-Z0-9]{5}$/.test(t)||/^P[CF][A-Z0-9]{6}$/.test(t)||/^[0-9][A-Z]{2}\d{3}[A-Z0-9]{4}$/.test(t)||/^[A-Z0-9]{4}H[A-Z0-9]{3}[0-9A-C]\d{5}[A-Z]$/.test(t);
+const dellTag=t=>/^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{7}$/.test(t)&&!/^([2-4]\d[A-Z]{2}\d|MEZ)/.test(t)&&!/T45\dF/.test(t);
+// 사진 한 장에서 읽은 코드들 → {list:[{text,type}], cut:뺀 개수}
+// 같은 번호는 하나로 합치고, 일련번호가 있으면 부품·모델 번호와 주소는 뺌. 일련번호가 여럿이면(기기 여러 대) 모두 남김
+function pickCodes(symbols){
+  const all=new Map(), sure=new Set();
+  for(const s of symbols){
+    const t=photoCode(s.value); if(t.length<2) continue; if(!all.has(t)) all.set(t,s.type);
+    if(t!==normalizeCodeValue(s.value)||knownSerial(t)||dellTag(t)) sure.add(t);          // 레노버 라벨에서 꺼낸 값도 일련번호
+  }
+  for(const t of all.keys()) if(/^(?=.*\d)[A-Z0-9]{8}$/.test(t)&&all.has('S'+t)){ sure.add(t); }   // 레노버 모니터: 일련번호와, 앞에 S를 붙인 같은 번호가 함께 있음
+  const list=[...all].filter(([t])=>!sure.size||sure.has(t)).map(([text,type])=>({text,type}));
+  return {list,cut:all.size-list.length};
 }
 
 // ===== DataMatrix/QR/Code128/Code39 판독(zxing-cpp wasm, 앱에 포함) =====
