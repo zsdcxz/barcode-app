@@ -131,21 +131,21 @@ async function reread(m,boxes){
 function labelled(text,score){
   const m=text.toUpperCase().match(/(?:\bS\/N|SERIAL\s*(?:NO|NUMBER)?|SERVICE\s*TAG)[\s.:：()#]*([A-Z0-9][A-Z0-9\-]{5,19})\b/); return m&&/\d/.test(m[1])&&score>.9?m[1]:'';
 }
-async function read(img,sides){
-  const found=[], extra=new Map(), express=new Set(); let one=null; const fin=b=>({value:b?b[2].replace(/^K0NE/,'K-ONE'):'',score:b?b[1]:0,extra:[],express:[...express]});
+async function read(img,sides,area){
+  const found=[], extra=new Map(), express=new Set(), near=new Map(); let one=null; const fin=b=>({value:b?b[2].replace(/^K0NE/,'K-ONE'):'',score:b?b[1]:0,extra:[],express:[...express]});
   let up=-1, seen=0;                                                                        // 글자가 또렷이 읽힌 방향을 알면 반대쪽은 보지 않음
   for(const side of sides){
     if(side>2000&&(seen<3||Math.max(img.w,img.h)<2100)) break;                      // 글자가 거의 없는 사진은 더 크게 볼 것이 없음
     for(let t=0;t<2;t++){
       if(up>=0&&up!==t) continue;
       const m=t?(one=one||turn180(img)):img, boxes=[], F=await findText(m,side); seen=Math.max(seen,F.length);
-      for(const b of F){ const [s,c]=await readBox(m,b); if(c<.5) continue; boxes.push([s,c,b]); found.push(...candidates(s,c)); const v=digits(labelled(s,c)); if(v) extra.set(v,Math.max(c,extra.get(v)||0)); const x=s.replace(/[\s\-]/g,'').match(/(?:^|\D)(\d{9,11})$/); if(x&&/EXPRESS|SERVICECODE/i.test(s.replace(/\s/g,''))&&c>.9) express.add(x[1]); }
+      for(const b of F){ const [s,c]=await readBox(m,b); if(c<.5) continue; boxes.push([s,c,b]); if(area&&c>.88) for(const w of s.toUpperCase().replace(/^.*?(S\/N|SERIAL\s*NO|SERVICE\s*TAG)[\s.:：#]*/,'').split(/[\s:：()]+/).map(w=>w.replace(/[^A-Z0-9\-]/g,''))) if(w.length>3&&/\d/.test(w)) near.set(w,Math.max(c,near.get(w)||0)); found.push(...candidates(s,c)); const v=digits(labelled(s,c)); if(v) extra.set(v,Math.max(c,extra.get(v)||0)); const x=s.replace(/[\s\-]/g,'').match(/(?:^|\D)(\d{9,11})$/); if(x&&/EXPRESS|SERVICECODE/i.test(s.replace(/\s/g,''))&&c>.9) express.add(x[1]); }
       let b=best(found); if(b&&b[0]===2&&b[1]>.9) return fin(b); const r=await reread(m,boxes); if(r) return fin(r); if(b&&b[0]>=1.5&&b[0]<2&&b[1]>.9) return fin(b);
       if(extra.size&&!b) break; if(up<0&&boxes.filter(x=>x[1]>.93&&norm(x[0]).length+(x[0].match(/[가-힣]/g)||[]).length>3).length>2) up=t;
     }
     if(extra.size&&!best(found)) break;
   }
-  const b=best(found), o=fin(b&&(b[0]>1||b[1]>.9)?b:null); if(!o.value) o.extra=[...extra].sort((a,b)=>b[1]-a[1]).map(x=>x[0]); return o;
+  const b=best(found), o=fin(b&&(b[0]>1||b[1]>.9)?b:null); if(!o.value) o.extra=[...extra].sort((a,b)=>b[1]-a[1]).map(x=>x[0]); if(area&&!o.value) o.near=[...near].sort((a,b)=>b[0].length*b[1]-a[0].length*a[1]).slice(0,4).map(x=>x[0]); return o;
 }
 let line=Promise.resolve();
-onmessage=e=>{ const {id,d,w,h,sides}=e.data; line=line.then(async()=>{ try{ await load(); postMessage({id,r:d?await read({d:new Uint8ClampedArray(d),w,h},sides||[960,1700,3200]):{}}); }catch(x){ postMessage({id,err:String(x&&x.message||x)}); } }); };
+onmessage=e=>{ const {id,d,w,h,sides,area}=e.data; line=line.then(async()=>{ try{ await load(); postMessage({id,r:d?await read({d:new Uint8ClampedArray(d),w,h},sides||(area?[960,1700]:[960,1700,3200]),area):{}}); }catch(x){ postMessage({id,err:String(x&&x.message||x)}); } }); };

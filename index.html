@@ -150,39 +150,60 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#111;color:#e0e0
 .fail-fix{width:100%;border-radius:0 0 9px 9px;border:none;border-top:1px solid #333;
   font-size:11px;padding:7px 4px}
 
-/* 수동 문서보정 에디터 */
-#docEditor{position:fixed;inset:0;background:#000;z-index:600;display:none;flex-direction:column}
+/* 수동 보정 화면: 영역 인식 · 모서리 맞추기 */
+#docEditor{position:fixed;inset:0;background:#000;color:#f2f2f2;z-index:600;display:none;flex-direction:column}
 #docEditor.open{display:flex}
-#docEditor .de-bar{display:flex;align-items:center;gap:8px;padding:12px 14px;background:rgba(0,0,0,.7)}
-#docEditor .de-title{flex:1;font-size:13px;color:#ddd;text-align:center}
-#docEditor .de-go{background:#0078d4!important}
-#docEditor .de-presets{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;
-  padding:8px 12px;background:rgba(0,0,0,.5)}
-.de-stage.placing{cursor:crosshair}
-/* 보정/스캔 진행 스피너 오버레이 */
-#deBusy{position:absolute;inset:0;display:none;flex-direction:column;gap:14px;
-  align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:5}
+#docEditor button,#docEditor input{font-family:inherit;cursor:pointer}
+#docEditor button:focus-visible,#docEditor input:focus{outline:2px solid #4aa8ff;outline-offset:1px}
+#docEditor svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.de-bar{display:flex;align-items:center;gap:4px;padding:8px;padding-top:calc(8px + env(safe-area-inset-top));background:#1a1a1a}
+.de-bar button,.de-tool button{width:44px;height:44px;border:0;border-radius:10px;background:none;color:#f2f2f2;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.de-tool button{width:48px;height:48px}
+.de-bar button:active,.de-tool button:active{background:#3d3d3d}
+.de-bar button:disabled{color:#5a5a5a}
+.de-title{flex:1;min-width:0;text-align:center;line-height:1.4}
+.de-title b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.de-title span{font-size:13px;color:#b0b0b0}
+.de-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.de-stage>img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none}
+.de-stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#deShade{fill:rgba(0,0,0,.45);fill-rule:evenodd}
+#dePoly{fill:none;stroke:#4aa8ff;stroke-width:2.5}
+.corner #dePoly{fill:rgba(0,120,212,.18)}
+#deSvg circle{fill:rgba(0,120,212,.45);stroke:#fff;stroke-width:2.5}
+.de-tool{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;background:#1a1a1a;border-radius:12px;overflow:hidden}
+#deHint{position:absolute;left:12px;right:12px;bottom:14px;margin:0;text-align:center;pointer-events:none}
+#deHint span{display:inline-block;background:#141414;border-radius:10px;padding:9px 14px;font-size:14px;line-height:1.45;white-space:pre-line}
+#deHint.bad span{color:#ffb3ab}
+#deFlat{position:absolute;left:12px;top:12px;width:42%;max-width:260px;padding:6px;border:0;border-radius:10px;background:#1a1a1a;color:#b0b0b0;font-size:12px;display:none}
+#deFlat img{display:block;width:100%;max-height:120px;object-fit:contain;margin-bottom:4px;background:#fff;border-radius:5px}
+/* 읽는 중 표시 */
+#deBusy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:5}
 #deBusy.on{display:flex}
-.de-spin{width:54px;height:54px;border:5px solid rgba(255,255,255,.25);
-  border-top-color:#0078d4;border-radius:50%;animation:despin 0.8s linear infinite}
+#deBusy p{margin:0;display:flex;align-items:center;gap:12px;background:#1b1b1b;border:1px solid #4aa8ff;border-radius:12px;padding:14px 20px;font-size:15px}
+.de-spin{width:22px;height:22px;border:3px solid #444;border-top-color:#4aa8ff;border-radius:50%;animation:despin .8s linear infinite}
 @keyframes despin{to{transform:rotate(360deg)}}
-.de-busy-text{color:#fff;font-size:14px;font-weight:600}
-/* 보정 결과 미리보기(디버그) */
-#dePreview{position:absolute;inset:0;display:none;flex-direction:column;
-  background:rgba(0,0,0,.92);z-index:6;padding:12px}
-#dePreview.on{display:flex}
-#dePreview .dp-head{color:#fff;font-size:13px;text-align:center;padding:6px 0 10px}
-#dePreview .dp-imgwrap{flex:1;display:flex;align-items:center;justify-content:center;
-  overflow:auto;background:#222;border-radius:8px}
-#dePreview .dp-imgwrap img{max-width:100%;max-height:100%;object-fit:contain;background:#fff}
-#dePreview .dp-btns{display:flex;gap:8px;justify-content:center;padding-top:10px}
-.de-stage{flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
-.de-stage img{max-width:100%;max-height:100%;object-fit:contain;display:block;-webkit-user-select:none;user-select:none;pointer-events:none}
-.de-stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.de-stage #dePoly{fill:rgba(0,120,212,.18);stroke:#0078d4;stroke-width:2}
-.de-handle{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
-  background:rgba(0,120,212,.35);border:2px solid #0078d4;box-shadow:0 0 0 2px rgba(255,255,255,.5);
-  touch-action:none;cursor:grab}
+@media (prefers-reduced-motion:reduce){.de-spin{animation-duration:3s}}
+.de-foot{background:#1a1a1a;padding:12px 16px calc(20px + env(safe-area-inset-bottom))}
+.de-foot>div{max-width:500px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.de-seg{display:flex;gap:3px;padding:3px;border-radius:12px;background:#0d0d0d}
+.de-seg button{flex:1;height:44px;border:0;border-radius:9px;background:none;color:#b8b8b8;font-size:15px}
+.de-seg button[aria-pressed=true]{background:#3d3d3d;color:#fff;font-weight:600}
+.de-pane{min-height:142px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.de-row{display:flex;gap:8px}
+.de-row button{flex:1;height:44px;border:1px solid #4a4a4a;border-radius:10px;background:#262626;color:#f2f2f2;font-size:15px}
+#docEditor .de-go{width:100%;height:52px;border:0;border-radius:12px;background:#0078d4;color:#fff;font-size:17px;font-weight:600}
+#docEditor .de-go:disabled{background:#2c2c2c;color:#a8a8a8;cursor:default}
+#deVal{display:block;width:100%;height:52px;border:1px solid #4a4a4a;border-radius:10px;background:#262626;color:#fff;padding:0 14px;font-size:16px;cursor:text!important}
+#deVal.has{font:700 21px Consolas,monospace;text-transform:uppercase}
+#deVal.chk{border-color:#f0b429}
+#deNote{margin:6px 0 0;min-height:20px;font-size:14px;line-height:1.4;color:#b0b0b0}
+#deNote.chk{color:#f0b429}
+#deNote button{margin:0 6px 4px 0;padding:8px 10px;border:1px solid #4a4a4a;border-radius:8px;background:#262626;color:#7cc0ff;font:14px Consolas,monospace}
+.oq-side{display:flex;flex-direction:column;gap:6px;flex-shrink:0;align-items:stretch}
+.oq-side .btn-s{padding:6px 10px;font-size:11px}
 
 /* 인식 실패 모음 */
 .fail-sep{font-size:13px;color:#e8a050;margin:20px 0 10px;padding-top:16px;
@@ -297,7 +318,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v7.9</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v8.0</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -500,35 +521,39 @@ textarea::placeholder{color:#444}
   </div>
 </div>
 
-<!-- 수동 문서보정 에디터 -->
-<div id="docEditor">
+<!-- 수동 보정: 영역 인식 · 모서리 맞추기 -->
+<div id="docEditor" role="dialog" aria-label="수동 보정">
   <div class="de-bar">
-    <button class="ov-back" onclick="closeDocEditor()">취소</button>
-    <span class="de-title" id="deTitle">네 꼭짓점을 차례로 탭하세요</span>
-    <button class="ov-back de-go" onclick="confirmDocEditor()">보정 후 스캔</button>
-  </div>
-  <div class="de-presets">
-    <button class="btn-s" onclick="presetBarcode()">▭ 바코드 영역</button>
-    <button class="btn-s" onclick="presetQR()">⬛ QR 영역</button>
-    <button class="btn-s" onclick="resetDocPoints()">↺ 다시 찍기</button>
+    <button onclick="closeDocEditor()" aria-label="닫기"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="de-title"><b id="deName"></b><span id="deCount"></span></div>
+    <button onclick="deGo(-1)" id="dePrev" aria-label="앞 사진"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button onclick="deGo(1)" id="deNext" aria-label="다음 사진"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
   <div class="de-stage" id="deStage">
-    <img id="deImg" src="" alt="">
-    <svg id="deSvg"><polygon id="dePoly" points=""></polygon></svg>
-    <div class="de-handle" data-i="0"></div>
-    <div class="de-handle" data-i="1"></div>
-    <div class="de-handle" data-i="2"></div>
-    <div class="de-handle" data-i="3"></div>
-    <div id="deBusy"><div class="de-spin"></div><div class="de-busy-text" id="deBusyText">스캔 중...</div></div>
-    <div id="dePreview">
-      <div class="dp-head"><span id="dpMsg">보정 결과 미리보기</span></div>
-      <div class="dp-imgwrap"><img id="dePreviewImg" src="" alt="보정 결과"></div>
-      <div class="dp-btns">
-        <button class="btn-s" onclick="closeDePreview()">닫기 (다시 편집)</button>
-        <button class="btn-s de-go" onclick="rescanPreview()">다시 스캔</button>
-      </div>
+    <img id="deImg" alt="">
+    <svg id="deSvg" aria-hidden="true"><path id="deShade"/><polygon id="dePoly" points=""/><circle r="14"/><circle r="14"/><circle r="14"/><circle r="14"/></svg>
+    <button id="deFlat" onclick="this.style.display='none'" aria-label="편 사진 닫기"><img alt="편 사진">편 사진 · 누르면 닫힘</button>
+    <div class="de-tool">
+      <button onclick="deRotate()" aria-label="90도 돌리기" title="90도 돌리기"><svg class="ic" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 6"/><path d="M20 4v7h-7"/></svg></button>
+      <button onclick="deFit()" aria-label="화면에 맞춤" title="화면에 맞춤"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
+    <p id="deHint"><span></span></p>
+    <div id="deBusy" role="status"><p><i class="de-spin"></i><span id="deBusyText"></span></p></div>
   </div>
+  <div class="de-foot"><div>
+    <div class="de-seg" role="group" aria-label="보정 방법">
+      <button data-m="area" onclick="deMode('area')">영역 인식</button>
+      <button data-m="corner" onclick="deMode('corner')">모서리 맞추기</button>
+    </div>
+    <div class="de-pane" id="deTools">
+      <div class="de-row"><button onclick="dePreset(.78,.28)">바코드 모양</button><button onclick="dePreset(0)">QR 모양</button><button onclick="deRedraw()">다시 그리기</button></div>
+      <button class="de-go" id="deFlatGo" onclick="deCorner()">펴서 읽기</button>
+    </div>
+    <div class="de-pane" id="deResult">
+      <div><input id="deVal" type="text" aria-label="일련번호" placeholder="읽은 값 (직접 적어도 됩니다)" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><div id="deNote"></div></div>
+      <button class="de-go" id="deSave" onclick="deSave()"></button>
+    </div>
+  </div></div>
 </div>
 
 <!-- 토스트 -->
@@ -731,7 +756,7 @@ window.addEventListener('popstate', e=>{
   }
   const ed=document.getElementById('docEditor');
   if(ed && ed.classList.contains('open')){
-    ed.classList.remove('open'); deState=null; deDrag=null;
+    ed.classList.remove('open'); deClear();
   }
 });
 
@@ -1331,9 +1356,9 @@ function renderQueue(){
     let wordsHtml='';
     if(item.words.length){
       wordsHtml='<div class="chip-list">'+item.words.map(w=>{
-        const hi=w.isBc||w.derived;
+        const hi=w.isBc||w.derived||w.man;
         const icon=w.isBc?'📊 ':(w.derived?'🔑 ':'');
-        const label=w.isBc?'바코드':(w.derived?'코드변환':w.conf+'%');
+        const label=w.isBc?'바코드':(w.derived?'코드변환':w.man?'직접 확인':w.conf+'%');
         return '<span class="chip'+(hi?' sel':'')+'" onclick="pickWord(\''+w.text+'\')">'+icon+w.text+
           ' <span class="c">'+label+'</span></span>';
       }).join('')+'</div>';
@@ -1345,7 +1370,8 @@ function renderQueue(){
         '<div class="status">'+item.status+'</div>'+
         wordsHtml+
       '</div>'+
-      '<button class="btn-s" onclick="removeOcr('+idx+')" style="padding:6px 10px;font-size:11px">✕</button>';
+      '<div class="oq-side"><button class="btn-s" onclick="removeOcr('+idx+')" aria-label="사진 빼기">✕</button>'+
+      (item.words.length&&item.readable?'<button class="btn-s" onclick="openDocEditor(\''+item.id+'\')">고치기</button>':'')+'</div>';
     q.appendChild(div);
   });
 }
@@ -1385,11 +1411,11 @@ function renderFailed(){
     html+='<div class="fail-cell">'+
       '<img src="'+f.url+'" onclick="openOverlay(\''+f.url+'\',\''+escHtml(f.file.name||'실패 사진')+'\')">'+
       '<div class="fail-name">'+escHtml(f.file.name||'사진')+'</div>'+
-      '<button class="btn-s fail-fix" onclick="openDocEditor(\''+f.id+'\')">✂️ 수동 보정</button>'+
+      '<button class="btn-s fail-fix" onclick="openDocEditor(\''+f.id+'\')">수동 보정</button>'+
     '</div>';
   });
   html+='</div>';
-  html+='<div class="fail-hint">수동 보정: 코드 영역의 네 모서리를 드래그해 맞추면 정면으로 펴서 다시 스캔합니다.</div>';
+  html+='<div class="fail-hint">수동 보정: 번호나 바코드를 끌어서 감싸면 그 부분만 다시 읽습니다. 비스듬한 코드는 네 모서리를 맞춰 펴서 읽습니다.</div>';
   if(!ocrUseText){
     html+='<div class="fail-hint">글자 OCR 스위치를 켜면 바코드가 없는 사진의 글자도 읽어볼 수 있어요.</div>';
   }
@@ -1660,62 +1686,121 @@ function tapOcrCard(i){
   renderOcrCards();
 }
 
-// ===== 수동 문서보정 에디터 =====
+// ===== 수동 보정: 영역 인식 · 모서리 맞추기 =====
+// 좌표는 모두 '돌린 사진' 기준(w×h). 화면 좌표 = off + 좌표*k
 let deState=null;
+const deEl=id=>document.getElementById(id);
+const DE_HINT={area:'번호나 바코드를 끌어서 감싸세요\n'+(matchMedia('(pointer:coarse)').matches?'두 손가락으로 확대하고 옮깁니다':'휠로 확대, 오른쪽 단추로 끌어 옮깁니다'),
+  draw:'코드를 끌어서 감싼 뒤 네 모서리를 맞추세요',corner:'네 모서리를 코드에 맞추고 [펴서 읽기]를 누르세요'};
+function deHint(t,bad){ const h=deEl('deHint'); h.style.display=t?'':'none'; h.className=bad?'bad':''; h.firstChild.textContent=t||''; }
+
 function openDocEditor(id){
-  const item=ocrFiles.find(f=>f.id===id);
-  if(!item) return;
-  const ed=document.getElementById('docEditor');
-  const stage=document.getElementById('deStage');
-  const imgEl=document.getElementById('deImg');
-  ed.classList.add('open');
-  history.pushState({docEditor:true},'');
-  const natImg=new Image();
-  natImg.onload=()=>{
-    const nw=natImg.naturalWidth, nh=natImg.naturalHeight;
-    imgEl.src=natImg.src;
-    // 스테이지에 맞춰 표시 크기 계산
-    const sw=stage.clientWidth, sh=stage.clientHeight;
-    const scale=Math.min(sw/nw, sh/nh);
-    const dispW=nw*scale, dispH=nh*scale;
-    imgEl.style.width=dispW+'px'; imgEl.style.height=dispH+'px';
-    const offX=(sw-dispW)/2, offY=(sh-dispH)/2;
-    // 초기: 클릭&드래그로 코드 영역 사각형을 그림(또는 프리셋)
-    deState={id,img:natImg,nw,nh,scale,offX,offY,pts:[],placing:true};
-    setDeTitle('코드 영역을 드래그해 사각형을 그리세요');
-    layoutDocHandles();
-  };
-  natImg.src=item.url;
+  const item=ocrFiles.find(f=>f.id===id); if(!item) return;
+  if(ocrBusy){ toast('인식이 끝난 뒤에 열어주세요'); return; }
+  const list=item.failed?ocrFiles.filter(f=>f.failed).map(f=>f.id):[id];
+  deEl('docEditor').classList.add('open'); history.pushState({docEditor:true},'');
+  deLoad(id,list,item.failed,'area');
+}
+function deLoad(id,list,failed,mode){
+  const item=ocrFiles.find(f=>f.id===id), st=deState={id,list,failed,mode,img:null,rot:0,z:1,tx:0,ty:0,pts:[],placing:true,busy:false,src:null}, i=list.indexOf(id);
+  deEl('deName').textContent=item.file.name||'사진'; deEl('deCount').textContent=failed?'인식 실패 '+(i+1)+' / '+list.length:'값 고치기';
+  deEl('dePrev').style.display=deEl('deNext').style.display=list.length>1?'':'none'; deEl('dePrev').disabled=!i; deEl('deNext').disabled=i===list.length-1;
+  deEl('deSave').textContent=deNextId()?'저장하고 다음 사진':'저장';
+  deEl('deFlat').style.display='none'; deEl('deBusy').classList.remove('on'); deEl('deImg').removeAttribute('src');
+  deSetVal(!failed&&item.words.length===1?item.words[0].text:''); deMode(mode);
+  const img=new Image(); img.onload=()=>{ if(deState!==st) return; st.img=img; deEl('deImg').src=img.src; deDraw(); };
+  img.onerror=()=>{ if(deState===st) deHint('사진을 열지 못했습니다. 값은 직접 적을 수 있습니다',true); }; img.src=item.url;
+}
+// 아직 실패로 남은 다음 사진(끝까지 갔으면 앞쪽에서)
+function deNextId(){
+  const s=deState, i=s.list.indexOf(s.id); if(!s.failed) return null;
+  return [...s.list.slice(i+1),...s.list.slice(0,i)].find(id=>{ const f=ocrFiles.find(x=>x.id===id); return f&&f.failed; })||null;
+}
+function deGo(d){ const s=deState; if(!s||s.busy) return; const id=s.list[s.list.indexOf(s.id)+d]; if(id) deLoad(id,s.list,s.failed,s.mode); }
+function deClear(){ deState=null; dePts.clear(); deAct=null; }
+function closeDocEditor(){
+  deEl('docEditor').classList.remove('open'); deClear();
+  if(history.state&&history.state.docEditor) history.back();
 }
 
-function layoutDocHandles(){
-  if(!deState) return;
-  const stage=document.getElementById('deStage');
-  stage.classList.toggle('placing',!!deState.placing);
-  const handles=document.querySelectorAll('#docEditor .de-handle');
-  const poly=document.getElementById('dePoly');
-  const sp=deState.pts.map(p=>({
-    x:deState.offX+p.x*deState.scale,
-    y:deState.offY+p.y*deState.scale
-  }));
-  // 찍힌 점만 핸들 표시, 나머지는 숨김
-  handles.forEach((h,i)=>{
-    if(i<sp.length){ h.style.display='block'; h.style.left=sp[i].x+'px'; h.style.top=sp[i].y+'px'; }
-    else h.style.display='none';
+// ---------- 화면 ----------
+function deView(){                                                        // 지금 배율과 위치
+  const s=deState, b=deEl('deStage'), side=s.rot%180!==0, w=side?s.img.naturalHeight:s.img.naturalWidth, h=side?s.img.naturalWidth:s.img.naturalHeight, k=Math.min(b.clientWidth/w,b.clientHeight/h)*s.z;
+  const lim=(t,n,box)=>{ const m=Math.max(0,(n*k-box)/2)+(s.z>1?box*.3:0); return Math.max(-m,Math.min(m,t)); };
+  s.tx=lim(s.tx,w,b.clientWidth); s.ty=lim(s.ty,h,b.clientHeight);
+  return {w,h,k,x:(b.clientWidth-w*k)/2+s.tx,y:(b.clientHeight-h*k)/2+s.ty};
+}
+function deDraw(){
+  const s=deState; if(!s||!s.img) return; const v=deView(), g=deEl('deImg'), iw=s.img.naturalWidth*v.k, ih=s.img.naturalHeight*v.k;
+  g.style.width=iw+'px'; g.style.height=ih+'px'; g.style.transform='translate('+(v.x+(v.w*v.k-iw)/2)+'px,'+(v.y+(v.h*v.k-ih)/2)+'px) rotate('+s.rot+'deg)';
+  const P=s.pts.map(p=>[v.x+p.x*v.k,v.y+p.y*v.k]), pl=P.map(p=>p.join(',')).join(' '), b=deEl('deStage'), cn=s.mode==='corner';
+  b.classList.toggle('corner',cn); deEl('dePoly').setAttribute('points',pl);
+  deEl('deShade').setAttribute('d',P.length&&!cn?'M0 0H'+b.clientWidth+'V'+b.clientHeight+'H0ZM'+P.map(p=>p.join(' ')).join('L')+'Z':'');
+  document.querySelectorAll('#deSvg circle').forEach((c,i)=>{ const p=cn&&!s.placing&&P[i]; c.style.display=p?'':'none'; if(p){ c.setAttribute('cx',p[0]); c.setAttribute('cy',p[1]); } });
+}
+new ResizeObserver(()=>deDraw()).observe(deEl('deStage'));
+function dePane(){                                                        // 모서리 맞추기는 읽기 전까지 도구, 읽은 뒤에는 값
+  const s=deState, t=s.mode==='corner'&&!s.got; deEl('deTools').style.display=t?'':'none'; deEl('deResult').style.display=t?'none':''; deEl('deFlatGo').disabled=s.placing||s.busy; deSync();
+  document.querySelectorAll('.de-seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===s.mode));
+}
+function deMode(m){ const s=deState; if(!s||s.busy) return; if(s.mode!==m||!s.pts.length){ s.pts=[]; s.placing=true; } s.mode=m; s.got=false; deEl('deFlat').style.display='none'; deHint(DE_HINT[m==='area'?'area':s.placing?'draw':'corner']); dePane(); deDraw(); }
+function deRedraw(){ const s=deState; if(!s||s.busy) return; s.pts=[]; s.placing=true; s.got=false; deEl('deFlat').style.display='none'; deHint(DE_HINT[s.mode==='area'?'area':'draw']); dePane(); deDraw(); }
+function deRotate(){ const s=deState; if(!s||!s.img||s.busy) return; s.rot=(s.rot+90)%360; s.z=1; s.tx=s.ty=0; deRedraw(); }
+function deFit(){ const s=deState; if(!s||!s.img) return; s.z=1; s.tx=s.ty=0; deDraw(); }
+function deZoom(q,cx,cy){                                                  // cx,cy: 사진 칸 안의 위치. 그 자리를 그대로 두고 확대
+  const s=deState, v=deView(), z=Math.max(1,Math.min(10,s.z*q)), r=z/s.z, b=deEl('deStage'), x=cx-b.clientWidth/2, y=cy-b.clientHeight/2; if(!v) return;
+  s.tx=x-(x-s.tx)*r; s.ty=y-(y-s.ty)*r; s.z=z; if(z===1) s.tx=s.ty=0;
+}
+function dePreset(wr,hr){                                                  // 지금 보이는 곳 가운데에 놓음
+  const s=deState; if(!s||!s.img||s.busy) return; const v=deView(), b=deEl('deStage'), W=Math.min(b.clientWidth,v.w*v.k), H=Math.min(b.clientHeight,v.h*v.k), q=Math.min(W,H)*.55;
+  const w=(wr?W*wr:q)/v.k, h=(wr?Math.min(H*.8,W*wr*.36):q)/v.k, cx=Math.max(w/2,Math.min(v.w-w/2,(b.clientWidth/2-v.x)/v.k)), cy=Math.max(h/2,Math.min(v.h-h/2,(b.clientHeight/2-v.y)/v.k));
+  s.pts=deRect(cx-w/2,cy-h/2,cx+w/2,cy+h/2); s.placing=false; s.got=false; deHint(DE_HINT.corner); dePane(); deDraw();
+}
+const deRect=(a,b,c,d)=>[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d}];
+
+// ---------- 손가락·마우스 ----------
+let deAct=null; const dePts=new Map();                                     // deAct: 지금 하는 동작 {t:'draw'|'corner'|'move'|'pan'|'pinch'|'none'}
+(function(){
+  const b=deEl('deStage'), at=e=>{ const r=b.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  const img=([x,y])=>{ const v=deView(); return {x:Math.max(0,Math.min(v.w,(x-v.x)/v.k)),y:Math.max(0,Math.min(v.h,(y-v.y)/v.k))}; };
+  const undo=()=>{ if(deAct&&deAct.was){ deState.pts=deAct.was; deState.placing=deAct.pl; } };
+  const two=()=>{ const [p,q]=[...dePts.values()]; return {d:Math.max(1,Math.hypot(p[0]-q[0],p[1]-q[1])),x:(p[0]+q[0])/2,y:(p[1]+q[1])/2}; };
+  b.addEventListener('pointerdown',e=>{
+    const s=deState; if(!s||!s.img||e.target.closest('button')) return; e.preventDefault(); deEl('deVal').blur();
+    dePts.set(e.pointerId,at(e)); try{ b.setPointerCapture(e.pointerId); }catch(x){}
+    if(dePts.size===2){ if(!s.busy) undo(); deAct={t:'pinch',...two()}; deDraw(); return; }
+    if(dePts.size>2) return;
+    const p=at(e), v=deView(); if(e.button){ deAct={t:'pan',p}; return; } if(s.busy){ deAct={t:'none'}; return; }
+    const was=s.pts.map(q=>({...q})), pl=s.placing, o=img(p);
+    if(s.mode==='corner'&&!pl){
+      let n=-1,m=30; s.pts.forEach((q,i)=>{ const d=Math.hypot(v.x+q.x*v.k-p[0],v.y+q.y*v.k-p[1]); if(d<m){ m=d; n=i; } });
+      if(n>=0) deAct={t:'corner',n,dx:s.pts[n].x-o.x,dy:s.pts[n].y-o.y,was,pl}; else deAct=pointInQuad(o,s.pts)?{t:'move',o,was,pl}:{t:'pan',p};
+      return;
+    }
+    deAct={t:'draw',o,p,was,pl};
   });
-  poly.setAttribute('points',sp.map(p=>p.x+','+p.y).join(' '));
-}
-
-// 스테이지를 탭해 점 찍기(placing 모드일 때만)
-function stageToImgCoord(e){
-  const stage=document.getElementById('deStage');
-  const r=stage.getBoundingClientRect();
-  let x=(e.clientX-r.left-deState.offX)/deState.scale;
-  let y=(e.clientY-r.top-deState.offY)/deState.scale;
-  return {x:Math.max(0,Math.min(deState.nw,x)),y:Math.max(0,Math.min(deState.nh,y))};
-}
-
-// 점이 사각형(폴리곤) 내부인지 판정
+  b.addEventListener('pointermove',e=>{
+    const s=deState; if(!s||!deAct||!dePts.has(e.pointerId)) return; const p=at(e); dePts.set(e.pointerId,p); const a=deAct;
+    if(a.t==='pinch'){ if(dePts.size<2) return; const n=two(); deZoom(n.d/a.d,a.x,a.y); s.tx+=n.x-a.x; s.ty+=n.y-a.y; Object.assign(a,n); }
+    else if(a.t==='pan'){ s.tx+=p[0]-a.p[0]; s.ty+=p[1]-a.p[1]; a.p=p; }
+    else if(a.t==='draw'){ if(!a.on&&Math.hypot(p[0]-a.p[0],p[1]-a.p[1])<6) return; a.on=1; const c=img(p); deHint(''); s.pts=deRect(Math.min(a.o.x,c.x),Math.min(a.o.y,c.y),Math.max(a.o.x,c.x),Math.max(a.o.y,c.y)); }
+    else if(a.t==='corner'){ const c=img(p), v=deView(); s.pts[a.n]={x:Math.max(0,Math.min(v.w,c.x+a.dx)),y:Math.max(0,Math.min(v.h,c.y+a.dy))}; deTouched(); }
+    else if(a.t==='move'){ const c=img(p), v=deView(), X=s.pts.map(q=>q.x), Y=s.pts.map(q=>q.y), dx=Math.max(-Math.min(...X),Math.min(v.w-Math.max(...X),c.x-a.o.x)), dy=Math.max(-Math.min(...Y),Math.min(v.h-Math.max(...Y),c.y-a.o.y)); s.pts=s.pts.map(q=>({x:q.x+dx,y:q.y+dy})); a.o=c; deTouched(); }
+    deDraw();
+  });
+  function deTouched(){ const s=deState; if(s.got){ s.got=false; dePane(); } deEl('deFlat').style.display='none'; }
+  const up=e=>{
+    if(!dePts.delete(e.pointerId)) return; const s=deState, a=deAct; if(dePts.size){ deAct={t:'none'}; return; } deAct=null; if(!s||!a||a.t!=='draw'||!a.on) return;
+    if(e.type==='pointercancel'){ s.pts=a.was; s.placing=a.pl; deHint(DE_HINT[s.mode==='area'?'area':'draw']); return deDraw(); }
+    const v=deView(), w=(s.pts[1].x-s.pts[0].x)*v.k, h=(s.pts[2].y-s.pts[1].y)*v.k;
+    if(w<12||h<8||w+h<30){ s.pts=a.was; s.placing=a.pl; deDraw(); return deHint('조금 더 크게 감싸세요'); }
+    if(s.mode==='area') return deArea(); s.placing=false; deHint(DE_HINT.corner); dePane(); deDraw();
+  };
+  b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('wheel',e=>{ if(!deState||!deState.img) return; e.preventDefault(); const p=at(e); deZoom(e.deltaY<0?1.25:.8,p[0],p[1]); deDraw(); },{passive:false});
+  document.addEventListener('keydown',e=>{ if(!deState||e.isComposing) return; if(e.key==='Escape'){ e.preventDefault(); closeDocEditor(); } else if(e.key==='Enter'&&e.target.id==='deVal'){ e.preventDefault(); if(!deEl('deSave').disabled) deSave(); } });
+  deEl('deVal').addEventListener('input',()=>{ const s=deState; if(!s) return; s.src=null; deNote(''); deSync(); });
+})();
 function pointInQuad(pt,poly){
   let inside=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -1725,198 +1810,64 @@ function pointInQuad(pt,poly){
   return inside;
 }
 
-// 드래그 상호작용 상태
-let deDrag=null;          // 코너 핸들 인덱스
-let deCreate=null;        // 영역 생성 시작점(img 좌표)
-let deFace=null;          // 면(전체) 이동 시작 포인터(img 좌표)
-document.addEventListener('pointerdown',e=>{
-  if(!deState) return;
-  const h=e.target.closest('#docEditor .de-handle');
-  if(h && !deState.placing){               // 코너 드래그
-    deDrag=parseInt(h.dataset.i,10);
-    h.setPointerCapture(e.pointerId);
-    e.preventDefault();
-    return;
-  }
-  if(!e.target.closest('#deStage')) return;
-  const p=stageToImgCoord(e);
-  if(deState.placing){                      // 클릭&드래그로 사각형 생성 시작
-    deCreate=p;
-    deState.pts=[{x:p.x,y:p.y},{x:p.x,y:p.y},{x:p.x,y:p.y},{x:p.x,y:p.y}];
-    layoutDocHandles();
-    e.preventDefault();
-    return;
-  }
-  // 영역 확정 상태: 면(안쪽)을 잡으면 전체 이동
-  if(deState.pts.length===4 && pointInQuad(p,deState.pts)){
-    deFace=p;
-    e.preventDefault();
-  }
-});
-document.addEventListener('pointermove',e=>{
-  if(!deState) return;
-  if(deDrag!==null){                        // 코너 이동
-    deState.pts[deDrag]=stageToImgCoord(e);
-    layoutDocHandles();
-  }else if(deCreate){                        // 사각형 생성 중(드래그)
-    const c=stageToImgCoord(e);
-    const x1=Math.min(deCreate.x,c.x),x2=Math.max(deCreate.x,c.x);
-    const y1=Math.min(deCreate.y,c.y),y2=Math.max(deCreate.y,c.y);
-    deState.pts=[{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
-    layoutDocHandles();
-  }else if(deFace){                          // 면 드래그로 전체 이동
-    const c=stageToImgCoord(e);
-    let dx=c.x-deFace.x, dy=c.y-deFace.y;
-    // 경계 밖으로 나가지 않게 보정
-    const xs=deState.pts.map(p=>p.x), ys=deState.pts.map(p=>p.y);
-    dx=Math.max(-Math.min(...xs),Math.min(deState.nw-Math.max(...xs),dx));
-    dy=Math.max(-Math.min(...ys),Math.min(deState.nh-Math.max(...ys),dy));
-    deState.pts=deState.pts.map(p=>({x:p.x+dx,y:p.y+dy}));
-    deFace=c;
-    layoutDocHandles();
-  }
-});
-document.addEventListener('pointerup',()=>{
-  if(deCreate){
-    deCreate=null;
-    // 너무 작게 그렸으면 다시 그리기 대기, 충분하면 확정
-    const xs=deState.pts.map(p=>p.x), ys=deState.pts.map(p=>p.y);
-    const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys);
-    if(w>deState.nw*0.03 && h>deState.nh*0.02){
-      deState.pts=orderQuad(deState.pts);
-      deState.placing=false;
-      setDeTitle('모서리 또는 안쪽(면)을 드래그해 조정 후 스캔');
-    }else{
-      deState.pts=[];
-      setDeTitle('코드 영역을 드래그해 사각형을 그리세요');
-    }
-    layoutDocHandles();
-  }
-  deDrag=null; deFace=null;
-});
-
-// 프리셋: 가운데에 기본 영역 배치(이후 드래그로 미세조정)
-function setDocPreset(wRatio,hRatio){
-  if(!deState) return;
-  const w=deState.nw*wRatio, h=deState.nh*hRatio;
-  const cx=deState.nw/2, cy=deState.nh/2;
-  deState.pts=[
-    {x:cx-w/2,y:cy-h/2},{x:cx+w/2,y:cy-h/2},
-    {x:cx+w/2,y:cy+h/2},{x:cx-w/2,y:cy+h/2}
-  ];
-  deState.placing=false;
-  setDeTitle('모서리를 드래그해 맞춘 뒤 스캔');
-  layoutDocHandles();
+// ---------- 읽기 ----------
+// 돌린 사진의 한 부분을 캔버스로. k: 확대 배율
+function deCrop(x,y,w,h,k){
+  const s=deState, side=s.rot%180!==0, iw=s.img.naturalWidth, ih=s.img.naturalHeight, c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+  const g=c.getContext('2d',{willReadFrequently:true}); g.imageSmoothingQuality='high'; g.scale(c.width/w,c.height/h); g.translate(-x,-y); g.translate((side?ih:iw)/2,(side?iw:ih)/2); g.rotate(s.rot*Math.PI/180); g.drawImage(s.img,-iw/2,-ih/2); return c;
 }
-function presetBarcode(){ setDocPreset(0.78,0.28); }   // 가로로 넓은 바코드
-function presetQR(){
-  if(!deState) return;
-  const side=Math.min(deState.nw,deState.nh)*0.55;      // 정사각형 QR
-  setDocPreset(side/deState.nw, side/deState.nh);
+// 글자에 바짝 붙여 감싸면 글자 자리를 못 찾으므로 둘레에 평균색 여백을 줌
+function dePad(c){
+  const t=document.createElement('canvas'); t.width=t.height=1; const q=t.getContext('2d'); q.drawImage(c,0,0,1,1); const d=q.getImageData(0,0,1,1).data, m=Math.max(24,Math.round(Math.min(c.width,c.height)/3)), o=document.createElement('canvas'); o.width=c.width+m*2; o.height=c.height+m*2;
+  const g=o.getContext('2d',{willReadFrequently:true}); g.fillStyle='rgb('+d[0]+','+d[1]+','+d[2]+')'; g.fillRect(0,0,o.width,o.height); g.drawImage(c,m,m); return o;
 }
-function resetDocPoints(){
-  if(!deState) return;
-  deState.pts=[]; deState.placing=true; deCreate=null; deFace=null;
-  setDeTitle('코드 영역을 드래그해 사각형을 그리세요');
-  layoutDocHandles();
+// 바코드 먼저, 없으면 글자. → {list:[값…], bar} (못 읽으면 list가 비어 있음)
+async function deRead(c,flat){
+  let r=await scanMatrix(c,2000)||[]; if(!r.length) r=await scanBarRegions(c).catch(()=>[]); if(!r.length) r=flat?await scanWarpedBoth(c):await scanDeskew(c);
+  const bar=[...new Set(r.map(x=>normalizeCodeValue(x.value)).filter(v=>v.length>=2))]; if(bar.length) return {list:bar,bar:true};
+  const st=deState, say=t=>{ if(deState===st) deEl('deBusyText').textContent=t; }; say('글자 읽는 중...');
+  ocrOnLoad=p=>say(p<1?'글자 인식 준비 중(처음 한 번 약 30MB) '+Math.round(p*100)+'%':'글자 읽는 중...'); let o; const p=dePad(c); try{ o=await readSerial(p,true); }finally{ ocrOnLoad=null; }
+  if(!o){                                                                   // 새 인식을 못 쓰는 기기
+    say('글자 읽는 중...'); const w=await getOcrWorker(), lab=await readBarLabel(p,w).catch(()=>null); o={words:lab&&lab.n>=2?[{text:lab.text}]:await readTagLines(p,w)};
+  }
+  return {list:[...new Set(o.words.map(w=>normalizeCodeValue(w.text)).filter(v=>v.length>=4))].slice(0,4),bar:false};
+}
+async function deRun(job){                                                  // 읽는 동안 화면을 막고, 그 사이 닫거나 다른 사진으로 가면 결과를 버림
+  const st=deState; if(!st||st.busy||!st.img) return; st.busy=true; deHint(''); deEl('deFlat').style.display='none'; deEl('deBusyText').textContent='읽는 중...'; deEl('deBusy').classList.add('on'); dePane();
+  await new Promise(r=>setTimeout(r,40)); let r=null,err=''; try{ r=await job(st); }catch(e){ err=e&&e.message||'알 수 없는 문제'; }
+  if(deState!==st) return; st.busy=false; deEl('deBusy').classList.remove('on');
+  if(r&&r.list.length){ st.got=true; st.src=r.bar?'bar':'txt'; deSetVal(r.list[0],r); if(st.flat) deEl('deFlat').style.display='none'; }
+  else { deHint(err?'읽는 중에 문제가 생겼습니다: '+err:st.mode==='area'?'읽지 못했습니다. 확대해서 번호만 감싸거나 직접 적어주세요':'읽지 못했습니다. 모서리를 조금 넓게 맞춰 보세요',true); if(!err&&st.mode==='area'&&deEl('deVal').value) deHint('지정한 곳에서 읽지 못했습니다. 아래 값은 그대로입니다',true); if(st.mode==='corner'&&st.flat) deEl('deFlat').style.display='block'; }
+  dePane();
+}
+function deArea(){
+  return deRun(s=>{ const side=s.rot%180!==0, W=side?s.img.naturalHeight:s.img.naturalWidth, H=side?s.img.naturalWidth:s.img.naturalHeight, m=.006*Math.max(W,H), a=s.pts[0], b=s.pts[2], x=Math.max(0,a.x-m), y=Math.max(0,a.y-m), w=Math.min(W,b.x+m)-x, h=Math.min(H,b.y+m)-y, l=Math.max(w,h);
+    return deRead(deCrop(x,y,w,h,Math.min(3200/l,Math.max(1,Math.min(3,1000/l))))); });
+}
+function deCorner(){
+  if(!deState||deState.placing||deState.pts.length<4) return;
+  return deRun(async s=>{
+    s.flat=''; deEl('deBusyText').textContent='펴는 도구 준비 중...'; await loadOpenCV(); if(deState!==s) return null; deEl('deBusyText').textContent='펴서 읽는 중...';
+    const X=s.pts.map(p=>p.x), Y=s.pts.map(p=>p.y), x=Math.min(...X), y=Math.min(...Y), w=Math.max(...X)-x, h=Math.max(...Y)-y, k=Math.min(1,3200/Math.max(w,h));
+    const c=warpToCanvas(deCrop(x,y,w,h,k),s.pts.map(p=>({x:(p.x-x)*k,y:(p.y-y)*k}))); s.flat=c.toDataURL('image/jpeg',.85); deEl('deFlat').querySelector('img').src=s.flat; return deRead(c,true);
+  });
 }
 
-function closeDocEditor(){
-  document.getElementById('docEditor').classList.remove('open');
-  document.getElementById('dePreview').classList.remove('on');
-  deState=null; deDrag=null; deLastCanvas=null;
-  if(history.state&&history.state.docEditor) history.back();
+// ---------- 값 ----------
+const deClean=v=>normalizeCodeValue(HANGUL_RE.test(v)?hangulToQwerty(v):v);
+function deSync(){ const v=deEl('deVal'); v.classList.toggle('has',!!v.value); deEl('deSave').disabled=!deState||deState.busy||deClean(v.value).length<2; }
+function deNote(t,chk){ const n=deEl('deNote'); n.className=chk?'chk':''; n.textContent=t; deEl('deVal').classList.toggle('chk',!!chk); return n; }
+function deSetVal(v,r){
+  deEl('deVal').value=v; const more=r?r.list.length>1:false;
+  const n=deNote(!r?'':more?'':r.bar?'바코드에서 읽었습니다':'글자로 읽었습니다. 사진과 같은지 확인하세요',r&&!r.bar);
+  if(more) r.list.forEach(x=>{ const b=document.createElement('button'); b.type='button'; b.textContent=x; b.onclick=()=>{ deEl('deVal').value=x; deState.src=r.bar?'bar':'txt'; deSync(); }; n.appendChild(b); });
+  deSync();
 }
-
-function setDeTitle(t){ const el=document.getElementById('deTitle'); if(el) el.textContent=t; }
-
-async function confirmDocEditor(){
-  if(!deState){ closeDocEditor(); return; }
-  if(deState.placing || deState.pts.length<4){
-    setDeTitle('네 꼭짓점을 모두 지정하세요 (또는 프리셋 사용)');
-    return;
-  }
-  const goBtn=document.querySelector('#docEditor .de-go');
-  if(goBtn) goBtn.disabled=true;
-  const busy=document.getElementById('deBusy');
-  const busyText=document.getElementById('deBusyText');
-  const setBusy=t=>{ if(busyText) busyText.textContent=t; setDeTitle(t); };
-  // 스피너를 먼저 화면에 그린 뒤(한 프레임 양보) 무거운 작업 시작 → '멈춤'처럼 안 보이게
-  const yield2=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,0))));
-  busy.classList.add('on');
-  try{
-    setBusy('OpenCV 준비 중...');
-    await yield2();
-    await loadOpenCV();
-    setBusy('정면 보정 중...');
-    await yield2();
-    const canvas=warpToCanvas(deState.img, deState.pts);
-    deLastCanvas=canvas;   // 디버그 미리보기/재스캔용 보관
-    // 디버그: 보정 결과를 미리보기로 표시(보정이 제대로 됐는지 눈으로 확인)
-    document.getElementById('dePreviewImg').src=canvas.toDataURL('image/jpeg',0.85);
-    setBusy('스캔 중...');
-    await yield2();
-    const symbols=await scanWarpedBoth(canvas);
-    const item=ocrFiles.find(f=>f.id===deState.id);
-    if(symbols.length && item){
-      item.words=symbols.map(s=>({
-        text:normalizeCodeValue(s.value),
-        conf:100,isBc:true,bcType:s.type
-      })).filter(w=>w.text.length>=2);
-      if(item.words.length){
-        item.failed=false;
-        item.status='수동 보정 후 인식 완료 ('+item.words.length+'개)';
-        closeDocEditor();
-        renderQueue(); renderFailed(); refreshOcrOutputs();
-        toast('인식 성공: '+item.words.map(w=>w.text).join(', '));
-        return;
-      }
-    }
-    // 실패: 보정 결과 미리보기를 띄워 원인 진단(보정 자체 문제 vs 스캔 실패)
-    showDePreview('❌ 인식 실패 — 아래 보정 결과를 확인하세요. 바코드가 똑바로/선명하면 영역만 조금 넓혀보세요');
-  }catch(e){
-    setDeTitle('⚠️ 오류: '+(e.message||e));
-  }finally{
-    busy.classList.remove('on');
-    if(goBtn) goBtn.disabled=false;
-  }
-}
-
-// 보정 결과 미리보기(디버그)
-let deLastCanvas=null;
-function showDePreview(msg){
-  document.getElementById('dpMsg').textContent=msg||'보정 결과 미리보기';
-  document.getElementById('dePreview').classList.add('on');
-}
-function closeDePreview(){
-  document.getElementById('dePreview').classList.remove('on');
-}
-async function rescanPreview(){
-  if(!deLastCanvas){ closeDePreview(); return; }
-  const busy=document.getElementById('deBusy');
-  busy.classList.add('on');
-  document.getElementById('deBusyText').textContent='다시 스캔 중...';
-  try{
-    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-    const symbols=await scanWarpedBoth(deLastCanvas);
-    const item=ocrFiles.find(f=>f.id===(deState&&deState.id));
-    if(symbols.length && item){
-      item.words=symbols.map(s=>({
-        text:normalizeCodeValue(s.value),
-        conf:100,isBc:true,bcType:s.type
-      })).filter(w=>w.text.length>=2);
-      if(item.words.length){
-        item.failed=false;
-        item.status='수동 보정 후 인식 완료 ('+item.words.length+'개)';
-        closeDePreview(); closeDocEditor();
-        renderQueue(); renderFailed(); refreshOcrOutputs();
-        toast('인식 성공: '+item.words.map(w=>w.text).join(', '));
-        return;
-      }
-    }
-    document.getElementById('dpMsg').textContent='❌ 여전히 실패 — 닫고 영역을 다시 맞춰보세요';
-  }catch(e){ document.getElementById('dpMsg').textContent='⚠️ 오류: '+(e.message||e); }
-  finally{ busy.classList.remove('on'); }
+function deSave(){
+  const s=deState, item=s&&ocrFiles.find(f=>f.id===s.id), v=deClean(deEl('deVal').value); if(!item||s.busy||v.length<2) return;
+  item.words=[{text:v,conf:100,isBc:s.src==='bar',man:s.src!=='bar',tagLike:true}]; item.failed=false; item.status='수동 보정 후 인식 완료 (1개)';
+  renderQueue(); renderFailed(); refreshOcrOutputs(); const n=deNextId();
+  if(n){ toast('저장했습니다: '+v); deLoad(n,s.list,true,s.mode); } else { closeDocEditor(); toast(s.failed?'저장했습니다. 남은 실패 사진이 없습니다':'저장했습니다: '+v); }
 }
 
 // ===== 다운로드/공유 =====
@@ -1968,8 +1919,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v7.9';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v66';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v8.0';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v67';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2244,13 +2195,14 @@ async function ocrPrepare(){
   let said=0; ocrOnLoad=p=>{ if(p-said>=.25&&p<1){ said=p; toast('글자 인식 준비 중 '+Math.round(p*100)+'%'); } };
   const ok=await ocrAsk({}); if(said&&ok) toast('글자 인식 준비가 끝났습니다'); if(!ok) getOcrWorker().catch(()=>{});
 }
-async function readSerial(img){                                  // → {words} 또는 null(새 인식을 못 씀)
+async function readSerial(img,area){                                  // → {words} 또는 null(새 인식을 못 씀)
   const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height, k=Math.min(1,3200/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
   const x=c.getContext('2d',{willReadFrequently:true}); x.imageSmoothingQuality='high'; x.drawImage(img,0,0,c.width,c.height); const d=x.getImageData(0,0,c.width,c.height), W=c.width, H=c.height; c.width=c.height=0;
   if(!await ocrAsk({})) return null; const n=ocrStrike(); ocrStrike(n+1);
-  const r=await ocrAsk({d:d.data.buffer,w:W,h:H},[d.data.buffer]); ocrStrike(r?0:n); if(!r) return null;
+  const r=await ocrAsk({d:d.data.buffer,w:W,h:H,area:!!area},[d.data.buffer]); ocrStrike(r?0:n); if(!r) return null;
   const words=r.value?[{text:r.value,conf:Math.round(r.score*100),tagLike:true}]:r.extra.map(t=>({text:t,conf:90,tagLike:true}));
   if(!words.length) for(const e of r.express){ const t=expressToServiceTag(e); if(t) words.push({text:t,conf:99,derived:true,tagLike:true}); }
+  if(!words.length) for(const t of r.near||[]) words.push({text:t,conf:80,tagLike:true});   // 지정한 곳에서는 아는 모양이 아니어도 보이는 값을 돌려줌
   return {words};
 }
 
