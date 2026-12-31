@@ -1,4 +1,4 @@
-const CACHE = 'barcode-v68';
+const CACHE = 'barcode-v69';
 const OCR = 'ocr-1';   // 글자 인식 파일(약 30MB). 앱을 업데이트해도 다시 받지 않게 따로 둠. ocr/worker.js의 STORE와 같게
 
 // 앱 핵심(로컬) — 반드시 캐시. 이 중 하나라도 실패하면 install 실패하므로 로컬만 둠.

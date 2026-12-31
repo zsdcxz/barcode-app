@@ -318,7 +318,7 @@ textarea::placeholder{color:#444}
 
 <div class="hdr">
   <h1>Service Tag Barcode</h1>
-  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v8.1</span>
+  <span class="tag" id="verTag" style="cursor:pointer" onclick="checkUpdate()" title="탭하면 업데이트 확인">v8.2</span>
   <span class="tag" id="connTag">OFFLINE</span>
 </div>
 
@@ -455,7 +455,7 @@ textarea::placeholder{color:#444}
         <div class="ot-sub">바코드가 없을 때 글자(일련번호)도 읽습니다. 처음 켤 때 한 번 약 30MB를 받습니다</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked; if(this.checked) ocrPrepare()">
+        <input type="checkbox" id="ocrTextSwitch" onchange="ocrUseText=this.checked; if(this.checked){ ocrRetry(); ocrStrike(0); ocrPrepare(); }">
         <span class="slider"></span>
       </label>
     </div>
@@ -1447,7 +1447,7 @@ async function runBatchOCR(mode){
     ocrFiles.filter(f=>!/^수동 보정/.test(f.status)).forEach(reset);
     ocrScanned.clear();
   }
-  ocrBusy=true; updateOcrButtons();
+  ocrRetry(); ocrBusy=true; updateOcrButtons();
   try{ await runBatchItems(prog,bar,txt); }
   finally{ ocrBusy=false; updateOcrButtons(); renderFailed(); }
 }
@@ -1550,7 +1550,7 @@ async function runBatchItems(prog,bar,txt){
         // Dell 보정: Express Service Code(순수 숫자)는 Service Tag를 10진수로 표현한 값.
         // 36진수로 역변환하면 정확한 Service Tag가 나옴 → OCR의 8↔B,5↔S 혼동을 우회.
         for(const w of neo?[]:[...words]){                        // 새 인식은 'Express Service Code'라고 적힌 것만 스스로 바꿈
-          if(/^\d{9,12}$/.test(w.text)){
+          if(/^\d{9,11}$/.test(w.text)){   // 7자리 태그는 11자리 숫자까지. 12자리는 신도 기번
             const tag=expressToServiceTag(w.text);
             if(tag) words.unshift({text:tag,conf:99,derived:true,tagLike:true});
           }
@@ -1561,7 +1561,7 @@ async function runBatchItems(prog,bar,txt){
         const unique=[...new Map(words.map(w=>[w.text,w])).values()];
         item.words=unique;
         if(unique.length){
-          item.status='텍스트 인식 완료 ('+unique.length+'개)';
+          item.status='텍스트 인식 완료 ('+unique.length+'개)'+(neo?'':' · 예전 방식으로 읽음, 값을 확인하세요');
         }else{
           item.failed=true;
           item.status='인식 실패';
@@ -1593,7 +1593,7 @@ async function runBatchItems(prog,bar,txt){
       if(!bcDetected && (!ocrUseText || item.failed)){
         item.words=[];
         item.failed=true;
-        item.status=ocrUseText?'인식 실패':'바코드/QR 미인식';
+        item.status=ocrUseText?'인식 실패'+(_pwWhy?' (글자 인식: '+escHtml(_pwWhy.slice(0,60))+')':''):'바코드/QR 미인식';
       }
     }catch(e){
       item.failed=true;
@@ -1688,7 +1688,7 @@ const DE_HINT={area:'번호나 바코드를 끌어서 감싸세요\n'+(matchMedi
   draw:'코드를 끌어서 감싼 뒤 네 모서리를 맞추세요',corner:'네 모서리를 코드에 맞추고 [펴서 읽기]를 누르세요'};
 function deHint(t,bad){ const h=deEl('deHint'); h.style.display=t?'':'none'; h.className=bad?'bad':''; h.firstChild.textContent=t||''; }
 
-function openDocEditor(id){
+function openDocEditor(id){ if(!ocrBusy) ocrRetry();
   const item=ocrFiles.find(f=>f.id===id); if(!item) return;
   if(ocrBusy){ toast('인식이 끝난 뒤에 열어주세요'); return; }
   const list=item.failed?ocrFiles.filter(f=>f.failed).map(f=>f.id):[id];
@@ -1913,8 +1913,8 @@ function doInstall(){
 }
 
 // ===== 버전 확인 =====
-const APP_VER='v8.1';               // 표시용 앱 버전
-const BUILD_CACHE='barcode-v68';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
+const APP_VER='v8.2';               // 표시용 앱 버전
+const BUILD_CACHE='barcode-v69';    // 이 빌드가 기준으로 삼는 sw 캐시 이름
 async function checkUpdate(){
   try{
     const r=await fetch('sw.js?_='+Date.now(),{cache:'no-store'});
@@ -2154,6 +2154,7 @@ async function readTagLines(img,worker){
         const z=o.lines[o.i++], {data}=await worker.recognize(z.toDataURL());   // 창이 뒤에 있어도 느려지지 않는 방식
         const text=(data.text||'').trim(), conf=data.confidence||0;
         if(conf>=75&&text.replace(/[^A-Za-z0-9]/g,'').length>=5) o.clear=true;
+        const sd=/(?:^|\D)(798\d{9})(?!\d)/.exec(text.replace(/(\d) (?=\d)/g,'$1')); if(sd) return [{text:sd[1],conf:Math.round(conf),tagLike:true}];   // 신도 프린터 기번은 숫자뿐
         const wide=await widerSerial(z,text,worker); if(wide) return [wide];
         o.got.push({text,conf});
         const r=pickTags(o.got); if(r.verified) return r.words;
@@ -2168,20 +2169,23 @@ async function readTagLines(img,worker){
 
 // ===== 새 글자 인식(PaddleOCR, ocr/worker.js) =====
 // 못 쓰는 기기(오래된 브라우저, 메모리 부족, 파일을 못 받음)에서는 null → 아래 Tesseract 방식으로 읽음
-let _pw=null, _pwN=0, _pwAsk=new Map(), _pwBad=false, ocrOnLoad=null;
-const ocrStrike=n=>{ try{ if(n===undefined) return +localStorage.getItem('ocrStrike')||0; localStorage.setItem('ocrStrike',n); }catch(e){} return 0; };   // 읽다가 앱이 꺼진 횟수
+let _pw=null, _pwN=0, _pwAsk=new Map(), _pwBad=false, _pwWhy='', ocrOnLoad=null;
+// 읽다가 앱이 꺼진 횟수. 두 번이면 잠시 예전 방식으로 읽고, 10분이 지나거나 글자 OCR을 다시 켜거나 앱이 새 버전이 되면 다시 시도
+const ocrStrike=n=>{ try{ if(n===undefined){ const [c,t,v]=(localStorage.getItem('ocrStrike2')||'').split('|'); return v===APP_VER&&Date.now()-t<600000?+c||0:0; } localStorage.setItem('ocrStrike2',n+'|'+Date.now()+'|'+APP_VER); }catch(e){} return 0; };
+const ocrRetry=()=>{ _pwBad=false; _pwWhy=''; };                    // 한 번 실패했어도 다음 인식 때는 새 방식부터 다시 시도
 addEventListener('pagehide',()=>{ if(_pwAsk.size) ocrStrike(Math.max(0,ocrStrike()-1)); });     // 사용자가 닫은 것은 세지 않음
 function ocrStop(){ if(_pw) _pw.terminate(); _pw=null; const L=[..._pwAsk.values()]; _pwAsk.clear(); L.forEach(f=>f({err:'stop'})); }
 function ocrAsk(msg,move){
-  if(_pwBad||!window.Worker||ocrStrike()>=2) return Promise.resolve(null);
+  if(!_pwAsk.size&&ocrStrike()>=2){ _pwWhy='앱이 꺼진 적이 있어 잠시 쉼'; return Promise.resolve(null); }
+  if(_pwBad||!window.Worker) return Promise.resolve(null);
   if(!_pw){
-    try{ _pw=new Worker('ocr/worker.js?v='+APP_VER,{type:'module'}); }catch(e){ _pwBad=true; return Promise.resolve(null); }
+    try{ _pw=new Worker('ocr/worker.js?v='+APP_VER,{type:'module'}); }catch(e){ _pwBad=true; _pwWhy='시작 못 함'; return Promise.resolve(null); }
     _pw.onmessage=e=>{ const d=e.data; if(d.load!==undefined){ if(ocrOnLoad) ocrOnLoad(d.load); for(const f of _pwAsk.values()) f.alive(); return; } const f=_pwAsk.get(d.id); if(f){ _pwAsk.delete(d.id); f(d); } };
-    _pw.onerror=()=>{ _pwBad=true; ocrStop(); };
+    _pw.onerror=e=>{ _pwBad=true; _pwWhy='실행 오류'+(e.message?': '+e.message:''); ocrStop(); };
   }
   return new Promise(res=>{
-    const id=++_pwN; let t; const f=d=>{ clearTimeout(t); res(d.err?null:d.r); };
-    f.alive=()=>{ clearTimeout(t); t=setTimeout(()=>{ _pwBad=true; ocrStop(); },120000); };       // 2분 동안 답이 없으면 포기
+    const id=++_pwN; let t; const f=d=>{ clearTimeout(t); if(d.err&&d.err!=='stop') _pwWhy=d.err; res(d.err?null:d.r); };
+    f.alive=()=>{ clearTimeout(t); t=setTimeout(()=>{ _pwBad=true; _pwWhy='2분 동안 응답 없음'; ocrStop(); },120000); };       // 2분 동안 답이 없으면 포기
     _pwAsk.set(id,f); f.alive(); _pw.postMessage({...msg,id},move||[]);
   });
 }
